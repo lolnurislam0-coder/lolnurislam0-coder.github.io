@@ -1,0 +1,1027 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DevStudio — Заказ сайтов и веб-приложений | @lolkaa123</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <!-- Permanent Ban Screen (блокирует сайт навсегда для забаненных) -->
+  <div id="banned-screen" class="banned-screen hidden" role="alertdialog" aria-modal="true" aria-labelledby="banned-title">
+    <div class="banned-card">
+      <div class="banned-icon">🚫</div>
+      <h1 id="banned-title">Доступ на сайт запрещён навсегда</h1>
+      <p class="banned-text">
+        Администратор заблокировал ваш аккаунт (<strong id="banned-email-display"></strong>) и доступ с этого устройства без возможности входа.
+      </p>
+      <p class="banned-sub">Если вы считаете, что произошла ошибка, обратитесь к администратору.</p>
+    </div>
+    <button type="button" class="ban-recover-btn" id="ban-admin-recover-btn" title="Вход для администратора">🔐</button>
+  </div>
+
+  <!-- Toast notification container -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <!-- Header -->
+  <header class="header">
+    <div class="container header-inner">
+      <a href="#top" class="logo" id="logo-home-btn">
+        <span class="logo-icon">&lt;/&gt;</span>
+        <span class="logo-text">DevStudio</span>
+      </a>
+
+      <nav class="nav" aria-label="Основная навигация">
+        <button type="button" class="nav-link nav-btn-link active" data-view-btn="home">Главная</button>
+        <button type="button" class="nav-link nav-btn-link" data-view-btn="projects">Мои проекты</button>
+        <button type="button" class="nav-link nav-btn-link" data-view-btn="order">Заказать</button>
+        <button type="button" class="nav-link nav-btn-link" data-view-btn="chat">Разработчик</button>
+        <button type="button" class="nav-link nav-btn-link" data-view-btn="ai">Нейросеть</button>
+        <button type="button" class="nav-link nav-btn-link nav-admin-link" id="nav-admin-btn" data-view-btn="admin">Админка</button>
+      </nav>
+
+      <div class="header-actions">
+        <div class="live-pill" title="Активные диалоги сейчас">
+          <span class="pulse-dot"></span>
+          <span>В чате: <strong id="header-chatting">4</strong></span>
+        </div>
+        <button type="button" class="btn btn-admin btn-sm" id="header-admin-btn" title="Войти в админ-панель">
+          <span id="header-admin-label">🔐 Админка</span>
+          <span class="badge-count hidden" id="header-admin-badge">0</span>
+        </button>
+        <a
+          href="https://t.me/lolkaa123"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="btn btn-telegram btn-sm tg-trigger"
+          data-tg-source="header"
+        >
+          <svg class="icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z"/>
+          </svg>
+          <span>@lolkaa123</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <!-- Buyer Preview Banner (виден только админу, переключившемуся в режим покупателя) -->
+  <div id="buyer-preview-banner" class="buyer-banner hidden">
+    <div class="container buyer-banner-inner">
+      <span>🛍️ Вы зашли на сайт <strong>как покупатель</strong> (режим проверки от лица клиента)</span>
+      <button type="button" class="btn btn-admin btn-xs" id="return-to-admin-btn">👑 Вернуться в админку</button>
+    </div>
+  </div>
+
+  <main id="top">
+    <!-- View 1: Home (Главная + Живая статистика) -->
+    <section id="home-section" class="hero view-section" data-view="home">
+      <div class="hero-glow"></div>
+      <div class="container hero-content">
+        <div class="hero-badge">
+          <span class="pulse-dot"></span>
+          Принимаю новые проекты • Фиксированная цена 5 000 ₽
+        </div>
+        <div class="visitor-pill hidden" id="visitor-status-pill">
+          <span>👤 Почта: <strong id="current-visitor-email"></strong></span>
+          <button type="button" class="link-btn" id="change-visitor-email-btn">Сменить</button>
+        </div>
+        <h1 class="hero-title">
+          Разработка <span class="gradient-text">сайтов и веб-приложений</span> под ваши задачи
+        </h1>
+        <p class="hero-subtitle">
+          Выберите нужный раздел: посмотрите готовые проекты, оформите заказ, пообщайтесь со мной в чате или обсудите идею с нейросетью.
+        </p>
+
+        <div class="hero-buttons">
+          <button type="button" class="btn btn-primary" data-view-btn="order">🛒 Заказать (5 000 ₽)</button>
+          <button type="button" class="btn btn-outline" id="hero-portfolio-btn" data-view-btn="projects">🏆 Мои проекты</button>
+          <button type="button" class="btn btn-outline" id="hero-chat-btn" data-view-btn="chat">💬 Разработчик</button>
+          <button type="button" class="btn btn-ai" id="hero-ai-btn" data-view-btn="ai">🤖 Нейросеть</button>
+          <a
+            href="https://t.me/lolkaa123"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="btn btn-telegram tg-trigger"
+            data-tg-source="hero"
+          >
+            <svg class="icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z"/>
+            </svg>
+            Telegram
+          </a>
+        </div>
+
+        <!-- Live Stats Grid -->
+        <div class="stats-grid" aria-label="Живая статистика сайта">
+          <div class="stat-card">
+            <div class="stat-header">
+              <span class="stat-label">Зашло на сайт</span>
+              <span class="stat-badge">+сегодня <strong id="stat-today-visits">38</strong></span>
+            </div>
+            <div class="stat-value" id="stat-total-visits">1 482</div>
+            <div class="stat-foot">Уникальные визиты</div>
+          </div>
+
+          <div class="stat-card">
+            <div class="stat-header">
+              <span class="stat-label">Сейчас на сайте</span>
+              <span class="pulse-dot"></span>
+            </div>
+            <div class="stat-value" id="stat-online-now">12</div>
+            <div class="stat-foot">Посетителей онлайн</div>
+          </div>
+
+          <div class="stat-card stat-card-highlight">
+            <div class="stat-header">
+              <span class="stat-label">Общаются со мной</span>
+              <span class="pulse-dot pulse-blue"></span>
+            </div>
+            <div class="stat-value" id="stat-chatting-now">4</div>
+            <div class="stat-foot">Активных чатов сейчас</div>
+          </div>
+
+          <div class="stat-card">
+            <div class="stat-header">
+              <span class="stat-label">Проектов и заявок</span>
+              <span class="stat-badge">в работе: <strong id="stat-active-orders">3</strong></span>
+            </div>
+            <div class="stat-value" id="stat-done-projects">47</div>
+            <div class="stat-foot">Успешно запущено</div>
+          </div>
+        </div>
+
+        <!-- Динамический баннер скидки (управляется из Админ-панели) -->
+        <div id="site-discount-banner" class="promo-discount-banner hidden">
+          <div class="promo-discount-info">
+            <span class="promo-tag" id="site-discount-tag">🔥 СКИДКА -20%</span>
+            <div>
+              <strong id="site-discount-title">Спецпредложение на заказ проектов!</strong>
+              <span id="site-discount-prices">Новая цена: 4 000 ₽ вместо 5 000 ₽</span>
+            </div>
+          </div>
+          <button type="button" class="btn btn-admin btn-sm" id="promo-banner-order-btn">🛒 Заказать со скидкой</button>
+        </div>
+
+        <!-- Динамические рекламные блоки (фото, видео, надписи из Админки) -->
+        <div id="site-ads-feed" class="site-ads-feed hidden" aria-label="Реклама и акции"></div>
+      </div>
+    </section>
+
+    <!-- Portfolio / My Projects Section -->
+    <section id="portfolio" class="section section-alt view-section hidden" data-view="projects">
+      <div class="container">
+        <div class="view-top-bar">
+          <button type="button" class="btn btn-outline btn-xs back-home-btn">← На главную</button>
+          <button type="button" class="btn btn-primary btn-xs" data-view-btn="order">🛒 Заказать проект (5 000 ₽)</button>
+        </div>
+        <div class="section-head">
+          <h2>Мои <span class="gradient-text">лучшие проекты</span></h2>
+          <p>Реальные кейсы с высокой конверсией, современным дизайном и мощным функционалом. Нажмите на любой проект, чтобы посмотреть детали или сразу заказать такой же за 5 000 ₽.</p>
+        </div>
+
+        <div class="portfolio-filters" role="tablist">
+          <button type="button" class="pfilter-btn active" data-pfilter="all">Все проекты (6)</button>
+          <button type="button" class="pfilter-btn" data-pfilter="webapp">Веб-приложения и AI</button>
+          <button type="button" class="pfilter-btn" data-pfilter="shop">Интернет-магазины</button>
+          <button type="button" class="pfilter-btn" data-pfilter="landing">Лендинги и Сайты</button>
+        </div>
+
+        <div id="portfolio-grid" class="portfolio-grid"></div>
+      </div>
+    </section>
+
+    <!-- Services Section -->
+    <section id="services" class="section view-section hidden" data-view="services">
+      <div class="container">
+        <div class="view-top-bar">
+          <button type="button" class="btn btn-outline btn-xs back-home-btn">← На главную</button>
+          <button type="button" class="btn btn-primary btn-xs" data-view-btn="order">📝 К форме заказа</button>
+        </div>
+        <div class="section-head">
+          <h2>Что вы можете <span class="gradient-text">заказать</span></h2>
+          <p>Выберите подходящий формат проекта — цена 5 000 ₽ и сроки подставятся в форму заказа.</p>
+        </div>
+
+        <div class="services-grid">
+          <article class="service-card" data-service="landing" data-price="5000" data-days="4">
+            <div class="service-tag">Быстрый запуск</div>
+            <h3>Лендинг (Landing Page)</h3>
+            <p>Продающая одностраничная страница для товара, услуги или мероприятия с высокой конверсией.</p>
+            <ul class="service-list">
+              <li>Уникальный адаптивный дизайн</li>
+              <li>Форма заявок + уведомления в Telegram</li>
+              <li>Базовая SEO-оптимизация</li>
+            </ul>
+            <div class="service-bottom">
+              <div class="service-price">5 000 ₽ <span>• 3–5 дней</span></div>
+              <button type="button" class="btn btn-outline select-service-btn">Выбрать</button>
+            </div>
+          </article>
+
+          <article class="service-card service-card-popular" data-service="corporate" data-price="5000" data-days="10">
+            <div class="service-tag popular">Хит заказов</div>
+            <h3>Многостраничный сайт</h3>
+            <p>Полноценный сайт компании, портфолио или сервиса с каталогом, блогом и админ-панелью.</p>
+            <ul class="service-list">
+              <li>До 10 уникальных страниц</li>
+              <li>Удобное управление контентом</li>
+              <li>Высокая скорость загрузки и анимации</li>
+            </ul>
+            <div class="service-bottom">
+              <div class="service-price">5 000 ₽ <span>• 7–14 дней</span></div>
+              <button type="button" class="btn btn-primary select-service-btn">Выбрать</button>
+            </div>
+          </article>
+
+          <article class="service-card" data-service="shop" data-price="5000" data-days="14">
+            <div class="service-tag">E-commerce</div>
+            <h3>Интернет-магазин</h3>
+            <p>Каталог товаров, фильтры, корзина, личный кабинет покупателя и приём онлайн-оплаты.</p>
+            <ul class="service-list">
+              <li>Корзина и оформление заказа</li>
+              <li>Интеграция с оплатой и доставкой</li>
+              <li>Личный кабинет и учёт заказов</li>
+            </ul>
+            <div class="service-bottom">
+              <div class="service-price">5 000 ₽ <span>• 10–20 дней</span></div>
+              <button type="button" class="btn btn-outline select-service-btn">Выбрать</button>
+            </div>
+          </article>
+
+          <article class="service-card" data-service="webapp" data-price="5000" data-days="21">
+            <div class="service-tag">SaaS / Web App</div>
+            <h3>Веб-приложение / Сервис</h3>
+            <p>Сложные интерактивные системы: CRM, дашборды, платформы бронирования и сервисы с ИИ.</p>
+            <ul class="service-list">
+              <li>Продуманная архитектура (Frontend + Backend)</li>
+              <li>Интеграция нейросетей и сторонних API</li>
+              <li>Авторизация, роли и база данных</li>
+            </ul>
+            <div class="service-bottom">
+              <div class="service-price">5 000 ₽ <span>• от 14 дней</span></div>
+              <button type="button" class="btn btn-outline select-service-btn">Выбрать</button>
+            </div>
+          </article>
+
+          <article class="service-card" data-service="redesign" data-price="5000" data-days="4">
+            <div class="service-tag">Быстрое обновление</div>
+            <h3>Доработка / Редизайн</h3>
+            <p>Обновление внешнего вида, ускорение работы, мобильная адаптация и добавление новых функций.</p>
+            <ul class="service-list">
+              <li>Современный дизайн и анимации</li>
+              <li>Адаптация под телефоны</li>
+              <li>Подключение форм, ИИ и Telegram</li>
+            </ul>
+            <div class="service-bottom">
+              <div class="service-price">5 000 ₽ <span>• 3–5 дней</span></div>
+              <button type="button" class="btn btn-outline select-service-btn">Выбрать</button>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Order Section -->
+    <section id="order" class="section section-alt view-section hidden" data-view="order">
+      <div class="container">
+        <div class="view-top-bar">
+          <button type="button" class="btn btn-outline btn-xs back-home-btn">← На главную</button>
+          <button type="button" class="btn btn-outline btn-xs" data-view-btn="services">🧩 Форматы (5 000 ₽)</button>
+        </div>
+        <div class="section-head">
+          <h2>Оформить <span class="gradient-text">заказ проекта</span></h2>
+          <p>Заполните заявку — фиксированная цена <strong id="order-head-price">5 000 ₽</strong>. После отправки вы сможете сразу переслать бриф мне в Telegram.</p>
+        </div>
+
+        <div id="order-discount-banner" class="promo-discount-banner promo-discount-compact hidden">
+          <div class="promo-discount-info">
+            <span class="promo-tag" id="order-discount-tag">🔥 СКИДКА</span>
+            <span id="order-discount-text">Акция действует прямо сейчас!</span>
+          </div>
+        </div>
+
+        <!-- 5 готовых вариантов заказов (все по 5 000 ₽ + показ активной скидки) -->
+        <div class="order-presets-block">
+          <div class="order-presets-head">
+            <h3>📦 Выберите готовый заказ (все по 5 000 ₽)</h3>
+            <span class="empty-muted" id="order-presets-sub">Нажмите на любой вариант, чтобы сразу оформить заказ</span>
+          </div>
+          <div id="order-presets-grid" class="order-presets-grid"></div>
+        </div>
+
+        <div class="order-layout">
+          <form id="order-form" class="card order-form" novalidate>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="client-name">Ваше имя *</label>
+                <input type="text" id="client-name" placeholder="Например, Александр" required />
+              </div>
+              <div class="form-group">
+                <label for="client-email">Ваша почта (Email) *</label>
+                <input type="email" id="client-email" placeholder="example@mail.ru" required />
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="client-contact">Ваш Telegram или телефон *</label>
+              <input type="text" id="client-contact" placeholder="@username или +7..." required />
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label for="project-type">Тип проекта</label>
+                <select id="project-type">
+                  <option value="landing" data-price="5000" data-days="4">Лендинг (Landing Page) — 5 000 ₽</option>
+                  <option value="corporate" data-price="5000" data-days="10" selected>Многостраничный сайт — 5 000 ₽</option>
+                  <option value="shop" data-price="5000" data-days="14">Интернет-магазин — 5 000 ₽</option>
+                  <option value="webapp" data-price="5000" data-days="21">Веб-приложение / Сервис — 5 000 ₽</option>
+                  <option value="redesign" data-price="5000" data-days="4">Доработка / Редизайн сайта — 5 000 ₽</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="project-urgency">Срочность</label>
+                <select id="project-urgency">
+                  <option value="standard" data-mult="1" data-days-mult="1">Стандартные сроки</option>
+                  <option value="fast" data-mult="1" data-days-mult="0.7">Ускоренно (входит в 5 000 ₽)</option>
+                  <option value="relaxed" data-mult="1" data-days-mult="1.3">Не горит</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <div class="label-with-action">
+                <label>Дополнительные функции (отдельные кнопки, +0 ₽)</label>
+                <div class="mini-actions">
+                  <button type="button" class="link-btn" id="select-all-addons">Выбрать все</button>
+                  <button type="button" class="link-btn" id="clear-all-addons">Сбросить</button>
+                </div>
+              </div>
+              <div class="addons-grid">
+                <button type="button" class="feature-toggle-btn" data-addon="Интеграция с Telegram" data-days="1" aria-pressed="false">
+                  <span class="ft-title">✈️ Заявки в Telegram</span>
+                  <span class="ft-state">Выкл</span>
+                </button>
+                <button type="button" class="feature-toggle-btn" data-addon="Онлайн-оплата" data-days="2" aria-pressed="false">
+                  <span class="ft-title">💳 Онлайн-оплата</span>
+                  <span class="ft-state">Выкл</span>
+                </button>
+                <button type="button" class="feature-toggle-btn" data-addon="Админ-панель" data-days="3" aria-pressed="false">
+                  <span class="ft-title">🛠️ Админ-панель</span>
+                  <span class="ft-state">Выкл</span>
+                </button>
+                <button type="button" class="feature-toggle-btn" data-addon="Нейросеть на сайт" data-days="3" aria-pressed="false">
+                  <span class="ft-title">🤖 Встроенная нейросеть</span>
+                  <span class="ft-state">Выкл</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <div class="label-with-action">
+                <label for="project-desc">Описание задачи / Идея проекта *</label>
+                <button type="button" class="link-btn" id="ask-ai-for-brief">✨ Помочь с ТЗ через нейросеть</button>
+              </div>
+              <textarea
+                id="project-desc"
+                rows="4"
+                placeholder="Опишите, что должен делать сайт, какие разделы нужны или какие примеры вам нравятся..."
+                required
+              ></textarea>
+            </div>
+
+            <div class="form-group">
+              <div class="photo-attach-row">
+                <label class="btn btn-outline btn-sm file-trigger-btn" id="order-photo-btn">
+                  📷 Прикрепить фото
+                  <input type="file" id="order-photo-input" accept="image/*" class="file-overlay-input" />
+                </label>
+                <span class="empty-muted">Скриншот, эскиз или пример дизайна (админ сразу увидит)</span>
+              </div>
+              <div id="order-photo-preview-wrap" class="photo-preview-wrap hidden">
+                <img id="order-photo-preview-img" src="" alt="Прикреплённое фото" />
+                <button type="button" class="btn btn-danger btn-xs" id="order-photo-remove-btn">✕ Убрать</button>
+              </div>
+            </div>
+
+            <div class="estimate-bar">
+              <div>
+                <div class="estimate-label">Стоимость заказа</div>
+                <div class="estimate-price-row">
+                  <span class="old-price hidden" id="estimate-old-price">5 000 ₽</span>
+                  <span class="estimate-value" id="estimate-price">5 000 ₽</span>
+                </div>
+              </div>
+              <div>
+                <div class="estimate-label">Примерный срок</div>
+                <div class="estimate-value" id="estimate-days">~10 дней</div>
+              </div>
+            </div>
+
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary btn-lg">Отправить заявку на проект</button>
+              <a
+                href="https://t.me/lolkaa123"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="btn btn-telegram btn-lg tg-trigger"
+                id="order-direct-tg"
+              >
+                Обсудить сразу в Telegram
+              </a>
+            </div>
+          </form>
+
+          <!-- Side panel: Recent Orders + Direct Telegram Card -->
+          <aside class="order-sidebar">
+            <div class="card tg-card">
+              <div class="tg-card-head">
+                <div class="tg-avatar">L</div>
+                <div>
+                  <h3>Прямая связь со мной</h3>
+                  <p class="tg-handle">@lolkaa123 • Отвечаю за 5–15 минут</p>
+                </div>
+              </div>
+              <p class="tg-desc">
+                Нажмите кнопку ниже, чтобы сразу перейти в наш личный диалог в Telegram и обсудить ваш проект напрямую.
+              </p>
+              <div class="tg-card-actions">
+                <a
+                  href="https://t.me/lolkaa123"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="btn btn-telegram btn-full tg-trigger"
+                  data-tg-source="sidebar"
+                >
+                  Перейти в Telegram (@lolkaa123)
+                </a>
+                <button type="button" class="btn btn-outline btn-full" id="copy-tg-btn">
+                  Скопировать @lolkaa123
+                </button>
+              </div>
+            </div>
+
+            <div class="card orders-history-card" id="orders-history-box">
+              <div class="orders-history-head">
+                <h3>Ваши отправленные заявки</h3>
+                <span class="badge" id="orders-count-badge">0</span>
+              </div>
+              <div id="orders-list" class="orders-list">
+                <p class="empty-muted">Вы ещё не отправляли заявок. Заполните форму слева!</p>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- Communication Hub: Live Chat OR AI Neural Network -->
+    <section id="hub" class="section view-section hidden" data-view="hub">
+      <div class="container">
+        <div class="view-top-bar">
+          <button type="button" class="btn btn-outline btn-xs back-home-btn">← На главную</button>
+          <div class="hub-view-switcher">
+            <button type="button" class="btn btn-outline btn-xs" id="hub-switch-chat" data-view-btn="chat">💬 Разработчик</button>
+            <button type="button" class="btn btn-ai btn-xs" id="hub-switch-ai" data-view-btn="ai">🤖 Нейросеть</button>
+          </div>
+        </div>
+        <div class="section-head">
+          <h2 id="hub-view-title">Чат с <span class="gradient-text">разработчиком</span></h2>
+          <p id="hub-view-subtitle">Задайте вопрос напрямую мне в живом чате или перейдите в Telegram @lolkaa123.</p>
+        </div>
+
+        <div class="hub-grid single-panel">
+          <!-- Panel 1: Live Chat with Developer -->
+          <div class="card chat-panel active" id="panel-human">
+            <div class="chat-header">
+              <div class="chat-user">
+                <div class="avatar avatar-dev">
+                  <span>👨‍💻</span>
+                  <span class="status-dot"></span>
+                </div>
+                <div>
+                  <div class="chat-title">Чат с разработчиком</div>
+                  <div class="chat-subtitle">
+                    Сейчас общаются: <strong id="chat-active-users">4</strong> •
+                    <a href="https://t.me/lolkaa123" target="_blank" rel="noopener noreferrer" class="inline-tg-link">@lolkaa123</a>
+                  </div>
+                </div>
+              </div>
+              <div class="chat-header-tools">
+                <label class="role-toggle hidden" id="owner-role-wrap" title="Отвечать от имени администратора">
+                  <input type="checkbox" id="owner-mode-toggle" />
+                  <span>👑 Админ</span>
+                </label>
+                <a
+                  href="https://t.me/lolkaa123"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="btn btn-telegram btn-xs tg-trigger"
+                >
+                  В Telegram
+                </a>
+              </div>
+            </div>
+
+            <div id="human-chat-messages" class="chat-messages"></div>
+
+            <div class="quick-chips" id="human-quick-chips">
+              <button type="button" class="chip" data-msg="Привет! Хочу заказать сайт, с чего начнём?">👋 Хочу заказать сайт</button>
+              <button type="button" class="chip" data-msg="Какие сроки разработки лендинга?">⏱️ Какие сроки?</button>
+              <button type="button" class="chip" data-msg="Можно обсудить проект в Telegram @lolkaa123?">✈️ Перейти в Telegram</button>
+            </div>
+
+            <div id="chat-photo-preview-bar" class="chat-photo-preview-bar hidden">
+              <img id="chat-photo-preview-img" src="" alt="Выбранное фото" />
+              <span>Фото готово к отправке</span>
+              <button type="button" class="btn btn-danger btn-xs" id="chat-photo-remove-btn">✕</button>
+            </div>
+
+            <form id="human-chat-form" class="chat-input-bar">
+              <label class="btn btn-outline btn-photo-chat file-trigger-btn" id="chat-photo-btn" title="Прикрепить фото">
+                📷
+                <input type="file" id="chat-photo-input" accept="image/*" class="file-overlay-input" />
+              </label>
+              <input
+                type="text"
+                id="human-chat-input"
+                placeholder="Напишите сообщение или прикрепите фото..."
+                autocomplete="off"
+              />
+              <button type="submit" class="btn btn-primary btn-send">Отправить</button>
+            </form>
+          </div>
+
+          <!-- Panel 2: AI Neural Assistant -->
+          <div class="card chat-panel" id="panel-ai">
+            <div class="chat-header">
+              <div class="chat-user">
+                <div class="avatar avatar-ai">
+                  <span>✨</span>
+                  <span class="status-dot"></span>
+                </div>
+                <div>
+                  <div class="chat-title">Нейросеть-помощник</div>
+                  <div class="chat-subtitle" id="ai-mode-label">Встроенный ИИ • Работает без ключа</div>
+                </div>
+              </div>
+              <div class="chat-header-tools">
+                <button type="button" class="btn btn-outline btn-xs" id="open-ai-settings-btn" title="Настроить Gemini или OpenAI API ключ">
+                  ⚙️ API ключ
+                </button>
+              </div>
+            </div>
+
+            <div id="ai-chat-messages" class="chat-messages"></div>
+
+            <div class="quick-chips" id="ai-quick-chips">
+              <button type="button" class="chip" data-ai="Помоги выбрать тип сайта для моего бизнеса">🎯 Подобрать сайт</button>
+              <button type="button" class="chip" data-ai="Составь готовое ТЗ для заказа интернет-магазина">📝 Составить ТЗ</button>
+              <button type="button" class="chip" data-ai="Сколько стоит сайт с нейросетью и оплатой?">💰 Расчёт цены</button>
+              <button type="button" class="chip" data-ai="Какие технологии ты используешь и как идёт работа?">🛠️ Этапы и стек</button>
+            </div>
+
+            <form id="ai-chat-form" class="chat-input-bar">
+              <input
+                type="text"
+                id="ai-chat-input"
+                placeholder="Спросите нейросеть о проекте, ценах или ТЗ..."
+                autocomplete="off"
+              />
+              <button type="submit" class="btn btn-ai btn-send">Спросить</button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Admin Panel Section (Для владельца @lolkaa123, открывается по паролю) -->
+    <section id="admin-section" class="section section-alt view-section hidden" data-view="admin">
+      <div class="container">
+        <div class="view-top-bar">
+          <button type="button" class="btn btn-outline btn-xs back-home-btn">← На главную</button>
+        </div>
+        <div class="section-head">
+          <h2>👑 Админ-панель <span class="gradient-text">(@lolkaa123)</span></h2>
+          <p>Все заявки, которые отправляют клиенты на сайте, сразу прилетают сюда. Управляйте статусами, отвечайте в чате или переходите в Telegram.</p>
+        </div>
+
+        <div class="card admin-panel">
+          <div class="admin-toolbar">
+            <div class="admin-status-box">
+              <span class="pulse-dot"></span>
+              <span>Вы админ: <strong>@lolkaa123</strong></span>
+              <span class="badge" id="admin-new-badge">Новых: 0</span>
+              <span class="badge badge-muted" id="admin-total-badge">Всего: 0</span>
+            </div>
+
+            <div class="admin-toolbar-actions">
+              <button type="button" class="btn btn-primary btn-sm" id="admin-buyer-mode-btn">🛍️ Зайти как покупатель</button>
+              <button type="button" class="btn btn-outline btn-sm" id="admin-mark-read-btn">✓ Отметить все прочитанными</button>
+              <button type="button" class="btn btn-outline btn-sm" id="open-tg-bot-modal-btn">✈️ Авто-уведомления в Telegram</button>
+              <button type="button" class="btn btn-outline btn-sm" id="admin-clear-done-btn">🧹 Очистить выполненные</button>
+              <button type="button" class="btn btn-danger btn-sm" id="admin-logout-btn">🚪 Выйти</button>
+            </div>
+          </div>
+
+          <div class="admin-main-tabs" role="tablist">
+            <button type="button" class="admin-mtab active" data-admin-tab="orders">
+              📥 Заявки <span class="badge" id="admin-tab-orders-count">0</span>
+            </button>
+            <button type="button" class="admin-mtab" data-admin-tab="photos">
+              📸 Фото клиентов <span class="badge badge-muted" id="admin-tab-photos-count">0</span>
+            </button>
+            <button type="button" class="admin-mtab" data-admin-tab="visitors">
+              👥 Посетители и Баны <span class="badge badge-muted" id="admin-tab-visitors-count">0</span>
+            </button>
+            <button type="button" class="admin-mtab" data-admin-tab="discounts">
+              🏷️ Скидки <span class="badge badge-muted" id="admin-tab-discount-badge">Выкл</span>
+            </button>
+            <button type="button" class="admin-mtab" data-admin-tab="ads">
+              📢 Реклама <span class="badge badge-muted" id="admin-tab-ads-count">0</span>
+            </button>
+          </div>
+
+          <!-- Вкладка 1: Входящие заявки -->
+          <div id="admin-orders-tab-panel">
+            <div class="admin-filters" role="tablist">
+              <button type="button" class="filter-btn active" data-filter="all">Все заявки</button>
+              <button type="button" class="filter-btn" data-filter="new">🆕 Новые</button>
+              <button type="button" class="filter-btn" data-filter="work">⚡ В работе</button>
+              <button type="button" class="filter-btn" data-filter="done">✅ Готово</button>
+            </div>
+
+            <div id="admin-orders-inbox" class="admin-orders-grid">
+              <p class="empty-muted">Пока входящих заявок нет. Как только клиент отправит форму заказа, заявка сразу прилетит сюда!</p>
+            </div>
+          </div>
+
+          <!-- Вкладка 1.5: Все фото от покупателей -->
+          <div id="admin-photos-tab-panel" class="hidden">
+            <p class="empty-muted" style="margin-bottom: 14px;">Сюда автоматически собираются все фотографии, которые покупатели прислали в заявках или в чате.</p>
+            <div id="admin-buyer-photos-grid" class="admin-photos-grid">
+              <p class="empty-muted">Покупатели ещё не присылали фотографий.</p>
+            </div>
+          </div>
+
+          <!-- Вкладка 2: Посетители, их почта и вечный бан -->
+          <div id="admin-visitors-tab-panel" class="hidden">
+            <form id="manual-ban-form" class="manual-ban-bar">
+              <input type="email" id="manual-ban-email" placeholder="Введите почту для вечного бана (user@mail.ru)" required />
+              <button type="submit" class="btn btn-danger btn-sm">🚫 Забанить навсегда</button>
+            </form>
+            <div id="admin-visitors-list" class="admin-visitors-grid">
+              <p class="empty-muted">Пока никто не вводил почту для входа.</p>
+            </div>
+          </div>
+
+          <!-- Вкладка 3: Отдельная панель для Скидок -->
+          <div id="admin-discounts-tab-panel" class="hidden">
+            <form id="discount-settings-form" class="promo-box">
+              <h3>🏷️ Управление скидками на все заказы</h3>
+              <p class="empty-muted">Включите скидку, чтобы базовая цена 5 000 ₽ автоматически снизилась на всём сайте.</p>
+
+              <label class="toggle-line">
+                <input type="checkbox" id="discount-enabled" />
+                <span>Включить скидку на сайте</span>
+              </label>
+
+              <div class="discount-presets">
+                <button type="button" class="btn btn-outline btn-xs disc-preset-btn" data-percent="10">-10%</button>
+                <button type="button" class="btn btn-outline btn-xs disc-preset-btn" data-percent="20">-20%</button>
+                <button type="button" class="btn btn-outline btn-xs disc-preset-btn" data-percent="30">-30%</button>
+                <button type="button" class="btn btn-outline btn-xs disc-preset-btn" data-percent="50">-50%</button>
+              </div>
+
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="discount-percent">Скидка (%)</label>
+                  <input type="number" id="discount-percent" min="0" max="99" value="20" />
+                </div>
+                <div class="form-group">
+                  <label>Цена со скидкой</label>
+                  <div class="discount-preview-box" id="discount-preview-price">4 000 ₽</div>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="discount-label">Надпись акции</label>
+                <input type="text" id="discount-label" placeholder="Например: 🔥 Горящая скидка сегодня!" value="🔥 Горящая скидка на разработку!" />
+              </div>
+
+              <div class="admin-order-actions">
+                <button type="submit" class="btn btn-admin btn-sm">💾 Сохранить скидку</button>
+                <button type="button" class="btn btn-outline btn-sm" id="reset-discount-btn">Убрать скидку</button>
+              </div>
+            </form>
+          </div>
+
+          <!-- Вкладка 4: Отдельная панель для Рекламы (Фото / Видео / Надписи) -->
+          <div id="admin-ads-tab-panel" class="hidden">
+            <form id="ad-creator-form" class="promo-box">
+              <h3>📢 Разместить рекламу (Фото / Видео / Надпись)</h3>
+
+              <div class="form-group">
+                <label for="ad-title">Заголовок рекламы *</label>
+                <input type="text" id="ad-title" placeholder="Например: Новый дизайн за 3 дня!" required />
+              </div>
+
+              <div class="form-group">
+                <label for="ad-text">Надпись / Описание рекламы *</label>
+                <textarea id="ad-text" rows="2" placeholder="Текст, который увидят посетители на баннере..." required></textarea>
+              </div>
+
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="ad-media-type">Медиа в рекламе</label>
+                  <select id="ad-media-type">
+                    <option value="image">🖼️ Фото (картинка)</option>
+                    <option value="video">🎬 Видео</option>
+                    <option value="none">📝 Только надпись (без медиа)</option>
+                  </select>
+                </div>
+                <div class="form-group" id="ad-file-group">
+                  <label>Фото или видео с устройства</label>
+                  <label class="btn btn-outline btn-sm file-trigger-btn" id="ad-photo-btn">
+                    📷 Прикрепить фото / видео
+                    <input type="file" id="ad-media-file" accept="image/*,video/*" class="file-overlay-input" />
+                  </label>
+                </div>
+              </div>
+
+              <div class="form-group" id="ad-url-group">
+                <label for="ad-media-url">Или ссылка (URL) на фото / видео</label>
+                <input type="text" id="ad-media-url" placeholder="https://... (.jpg, .png, .mp4)" />
+              </div>
+
+              <div id="ad-media-preview" class="ad-media-preview hidden"></div>
+
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="ad-cta-text">Надпись на кнопке</label>
+                  <input type="text" id="ad-cta-text" placeholder="Например: Заказать сейчас" value="Подробнее" />
+                </div>
+                <div class="form-group">
+                  <label for="ad-cta-action">Куда ведёт кнопка</label>
+                  <select id="ad-cta-action">
+                    <option value="order">К форме заказа</option>
+                    <option value="projects">В Мои проекты</option>
+                    <option value="telegram">В Telegram @lolkaa123</option>
+                    <option value="url">Своя ссылка (URL)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="form-group hidden" id="ad-cta-url-group">
+                <label for="ad-cta-url">Своя ссылка для кнопки</label>
+                <input type="text" id="ad-cta-url" placeholder="https://..." />
+              </div>
+
+              <button type="submit" class="btn btn-primary btn-sm">📢 Опубликовать рекламу</button>
+            </form>
+
+            <div class="admin-ads-section" style="margin-top: 18px;">
+              <h4>Опубликованные рекламные блоки</h4>
+              <div id="admin-ads-list" class="admin-ads-list">
+                <p class="empty-muted">Рекламных блоков пока нет. Создайте первый выше!</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Floating quick chat launcher -->
+  <div class="floating-dock">
+    <button type="button" class="fab fab-admin" id="fab-admin-btn" title="Админ-панель (входящие заявки)">
+      👑
+      <span class="fab-badge hidden" id="fab-admin-badge">0</span>
+    </button>
+    <a
+      href="https://t.me/lolkaa123"
+      target="_blank"
+      rel="noopener noreferrer"
+      class="fab fab-tg tg-trigger"
+      title="Написать в Telegram @lolkaa123"
+    >
+      <svg class="icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <path d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z"/>
+      </svg>
+    </a>
+    <button type="button" class="fab fab-chat" id="fab-chat-btn" title="Общаться с разработчиком">💬</button>
+    <button type="button" class="fab fab-ai" id="fab-ai-btn" title="Нейросеть: обсудить заказ и проект">🤖</button>
+  </div>
+
+  <!-- Нижняя панель телефона (отдельные короткие кнопки для каждой функции) -->
+  <nav id="mobile-bottom-bar" class="mobile-bottom-bar" aria-label="Быстрые кнопки внизу экрана">
+    <button type="button" class="mbar-btn" data-view-btn="projects">
+      <span>🏆</span>
+      <span>Проекты</span>
+    </button>
+    <button type="button" class="mbar-btn" data-view-btn="order">
+      <span>🛒</span>
+      <span>Заказать</span>
+    </button>
+    <button type="button" class="mbar-btn" data-view-btn="chat">
+      <span>💬</span>
+      <span>Разработчик</span>
+    </button>
+    <button type="button" class="mbar-btn mbar-btn-ai" data-view-btn="ai">
+      <span>🤖</span>
+      <span>Нейросеть</span>
+    </button>
+    <a
+      href="https://t.me/lolkaa123"
+      target="_blank"
+      rel="noopener noreferrer"
+      class="mbar-btn mbar-btn-tg tg-trigger"
+    >
+      <span>✈️</span>
+      <span>Telegram</span>
+    </a>
+    <button type="button" class="mbar-btn mbar-btn-admin" data-view-btn="admin">
+      <span id="mbar-admin-icon">🔐</span>
+      <span>Админка</span>
+      <span class="mbar-badge hidden" id="mbar-admin-badge">0</span>
+    </button>
+  </nav>
+
+  <!-- Footer -->
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div>
+        <strong>DevStudio</strong> — создание сайтов и веб-приложений на заказ.
+      </div>
+      <div class="footer-links">
+        <span>Визитов: <strong id="footer-visits">1 482</strong></span>
+        <span>•</span>
+        <span>В чате сейчас: <strong id="footer-chatting">4</strong></span>
+        <span>•</span>
+        <a href="https://t.me/lolkaa123" target="_blank" rel="noopener noreferrer" class="tg-trigger">Telegram: @lolkaa123</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Modal: Order Confirmation -->
+  <div id="order-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="order-modal-title">
+    <div class="modal-card">
+      <button type="button" class="modal-close" id="close-order-modal" aria-label="Закрыть">✕</button>
+      <div class="modal-icon">🚀</div>
+      <h3 id="order-modal-title">Заявка на проект принята!</h3>
+      <p id="order-modal-summary" class="modal-text"></p>
+      <div class="modal-actions">
+        <a
+          id="modal-tg-send-link"
+          href="https://t.me/lolkaa123"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="btn btn-telegram btn-full"
+        >
+          ✈️ Отправить заявку в Telegram (@lolkaa123)
+        </a>
+        <button type="button" class="btn btn-primary btn-full" id="modal-go-chat">
+          💬 Перейти в чат на сайте
+        </button>
+        <button type="button" class="btn btn-outline btn-full" id="modal-copy-order">
+          📋 Скопировать текст заявки
+        </button>
+        <button type="button" class="btn btn-admin btn-full hidden" id="modal-go-admin">
+          👑 Посмотреть заявку в админке
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Telegram Bot Auto-Forward Settings (for Admin) -->
+  <div id="tg-bot-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="tg-bot-title">
+    <div class="modal-card">
+      <button type="button" class="modal-close" id="close-tg-bot-modal" aria-label="Закрыть">✕</button>
+      <h3 id="tg-bot-title">Авто-уведомления в Telegram</h3>
+      <p class="modal-text">
+        По умолчанию все заявки сразу прилетают в вашу Админ-панель на сайте. Если хотите, чтобы они дополнительно прилетали вам в личный Telegram от бота — укажите Bot Token (от @BotFather) и ваш Chat ID.
+      </p>
+      <form id="tg-bot-form" class="settings-form">
+        <div class="form-group">
+          <label for="tg-bot-token">Telegram Bot Token</label>
+          <input type="password" id="tg-bot-token" placeholder="123456789:ABCdef..." />
+        </div>
+        <div class="form-group">
+          <label for="tg-chat-id">Ваш Telegram Chat ID</label>
+          <input type="text" id="tg-chat-id" placeholder="Например, 987654321" />
+        </div>
+        <div class="modal-actions">
+          <button type="submit" class="btn btn-telegram btn-full">Сохранить и включить</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: AI API Settings -->
+  <div id="ai-settings-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="ai-settings-title">
+    <div class="modal-card">
+      <button type="button" class="modal-close" id="close-ai-settings" aria-label="Закрыть">✕</button>
+      <h3 id="ai-settings-title">Настройки нейросети</h3>
+      <p class="modal-text">
+        По умолчанию работает встроенный умный консультант (без ключей). При желании вы можете подключить свой ключ Gemini или OpenAI — он сохранится только в вашем браузере.
+      </p>
+      <form id="ai-settings-form" class="settings-form">
+        <div class="form-group">
+          <label for="ai-provider">Режим нейросети</label>
+          <select id="ai-provider">
+            <option value="builtin">Встроенная нейросеть (без ключа)</option>
+            <option value="gemini">Google Gemini API</option>
+            <option value="openai">OpenAI API (ChatGPT)</option>
+          </select>
+        </div>
+        <div class="form-group" id="api-key-group">
+          <label for="ai-api-key">API ключ</label>
+          <input type="password" id="ai-api-key" placeholder="Вставьте ключ (необязательно для встроенного ИИ)" />
+        </div>
+        <div class="modal-actions">
+          <button type="submit" class="btn btn-primary btn-full">Сохранить настройки</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Admin Login -->
+  <div id="admin-login-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="admin-login-title">
+    <div class="modal-card">
+      <button type="button" class="modal-close" id="close-admin-login" aria-label="Закрыть">✕</button>
+      <div class="modal-icon">🔐</div>
+      <h3 id="admin-login-title">Вход в админ-панель</h3>
+      <p class="modal-text">Введите пароль администратора, чтобы открыть входящие заявки и ответы клиентам.</p>
+      <form id="admin-login-form" class="settings-form">
+        <div class="form-group">
+          <label for="admin-password-input">Пароль администратора</label>
+          <div class="password-wrap">
+            <input type="password" id="admin-password-input" placeholder="Введите пароль..." autocomplete="current-password" required />
+            <button type="button" class="btn btn-outline btn-xs pass-eye-btn" id="toggle-admin-pass-btn" aria-label="Показать или скрыть пароль">👁️</button>
+          </div>
+          <p id="admin-login-error" class="form-error hidden">Неверный пароль. Попробуйте ещё раз.</p>
+        </div>
+        <div class="modal-actions">
+          <button type="submit" class="btn btn-admin btn-full">Войти в админку</button>
+          <button type="button" class="btn btn-outline btn-full" id="modal-continue-buyer-btn">🛍️ Зайти как покупатель</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Project Showcase Preview -->
+  <div id="project-preview-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="preview-modal-title">
+    <div class="modal-card modal-card-wide">
+      <button type="button" class="modal-close" id="close-project-preview" aria-label="Закрыть">✕</button>
+      <div id="preview-modal-mockup" class="preview-modal-mockup"></div>
+      <div class="preview-modal-badges" id="preview-modal-badges"></div>
+      <h3 id="preview-modal-title"></h3>
+      <p id="preview-modal-desc" class="modal-text"></p>
+      <div id="preview-modal-metrics" class="preview-metrics"></div>
+      <div class="modal-actions modal-actions-row">
+        <button type="button" class="btn btn-primary" id="preview-order-similar-btn">🛒 Заказать такой же (5 000 ₽)</button>
+        <a
+          id="preview-tg-btn"
+          href="https://t.me/lolkaa123"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="btn btn-telegram"
+        >
+          ✈️ Обсудить в Telegram (@lolkaa123)
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Visitor Email Gate (фиксирует почту вошедших и проверяет бан) -->
+  <div id="visitor-gate-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="visitor-gate-title">
+    <div class="modal-card">
+      <div class="modal-icon">👋</div>
+      <h3 id="visitor-gate-title">Вход на сайт DevStudio</h3>
+      <p class="modal-text">Укажите вашу электронную почту (Email), чтобы войти на сайт, просматривать проекты и оформлять заказы.</p>
+      <form id="visitor-gate-form" class="settings-form">
+        <div class="form-group">
+          <label for="visitor-gate-email">Ваша почта (Email) *</label>
+          <input type="email" id="visitor-gate-email" placeholder="name@example.com" required />
+          <p id="visitor-gate-error" class="form-error hidden">Введите корректный Email.</p>
+        </div>
+        <div class="modal-actions">
+          <button type="submit" class="btn btn-primary btn-full">Войти на сайт</button>
+          <button type="button" class="btn btn-outline btn-full" id="gate-admin-btn">🔐 Войти как админ</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Fullscreen Image Lightbox -->
+  <div id="image-lightbox-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Просмотр фото">
+    <div class="modal-card modal-card-wide">
+      <button type="button" class="modal-close" id="close-image-lightbox" aria-label="Закрыть">✕</button>
+      <img id="lightbox-img" class="lightbox-img" src="" alt="Фото от покупателя" />
+      <p id="lightbox-caption" class="modal-text" style="margin-top: 10px; margin-bottom: 0;"></p>
+    </div>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
