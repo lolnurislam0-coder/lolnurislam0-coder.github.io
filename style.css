@@ -213,6 +213,15 @@ a {
   background: var(--tg-hover);
 }
 
+.btn-whatsapp {
+  background: linear-gradient(135deg, #25d366, #128c7e);
+  color: #fff;
+}
+
+.btn-whatsapp:hover {
+  filter: brightness(1.08);
+}
+
 .btn-outline {
   background: rgba(255, 255, 255, 0.04);
   border-color: var(--card-border);
@@ -981,6 +990,11 @@ textarea:focus {
 
 .fab-tg {
   background: var(--tg);
+  color: #fff;
+}
+
+.fab-wa {
+  background: linear-gradient(135deg, #25d366, #128c7e);
   color: #fff;
 }
 
@@ -2479,9 +2493,9 @@ textarea:focus {
     bottom: 0;
     z-index: 50;
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 6px;
-    padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 5px;
+    padding: 8px 8px calc(8px + env(safe-area-inset-bottom, 0px));
     background: rgba(8, 12, 22, 0.94);
     backdrop-filter: blur(14px);
     border-top: 1px solid rgba(148, 163, 184, 0.22);
@@ -2492,13 +2506,13 @@ textarea:focus {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 5px;
-    padding: 9px 6px;
+    gap: 4px;
+    padding: 8px 4px;
     border-radius: 10px;
     border: 1px solid var(--card-border);
     background: rgba(255, 255, 255, 0.05);
     color: #e2e8f0;
-    font-size: 0.78rem;
+    font-size: 0.72rem;
     font-weight: 600;
     cursor: pointer;
     text-decoration: none;
@@ -2516,6 +2530,12 @@ textarea:focus {
     border-color: rgba(34, 158, 217, 0.45);
     background: rgba(34, 158, 217, 0.16);
     color: #bae6fd;
+  }
+  .mbar-btn-wa {
+    grid-column: span 2;
+    border-color: rgba(37, 211, 102, 0.5);
+    background: rgba(37, 211, 102, 0.18);
+    color: #bbf7d0;
   }
   .mbar-btn-admin {
     border-color: rgba(245, 158, 11, 0.45);

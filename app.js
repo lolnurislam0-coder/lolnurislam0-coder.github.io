@@ -3707,6 +3707,12 @@
       });
     });
 
+    $$('.wa-trigger').forEach((link) => {
+      link.addEventListener('click', () => {
+        showToast('Открываю канал в WhatsApp...');
+      });
+    });
+
     $('#close-image-lightbox').addEventListener('click', () => {
       $('#image-lightbox-modal').classList.add('hidden');
     });
