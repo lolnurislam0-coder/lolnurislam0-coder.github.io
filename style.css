@@ -1052,6 +1052,9 @@ textarea:focus {
   position: relative;
   width: 100%;
   max-width: 460px;
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   background: #0f172a;
   border: 1px solid var(--card-border);
   border-radius: 18px;
@@ -2576,22 +2579,78 @@ textarea:focus {
   .site-ads-feed {
     grid-template-columns: 1fr;
   }
+  .nav,
+  .live-pill {
+    display: none;
+  }
+  .admin-toolbar {
+    flex-direction: column;
+    align-items: flex-start;
+  }
   .hub-mobile-tabs {
     display: flex;
   }
   .chat-panel {
     display: none;
-    height: 520px;
+    height: clamp(380px, 65dvh, 520px);
   }
   .chat-panel.active {
     display: flex;
   }
 }
 
-@media (max-width: 640px) {
-  .nav,
+button,
+a,
+.btn,
+.mbar-btn {
+  touch-action: manipulation;
+}
+
+@media (min-width: 1400px) {
+  .container {
+    max-width: 1260px;
+  }
+}
+
+@media (max-width: 1220px) {
+  .nav {
+    gap: 14px;
+  }
+  .nav-link {
+    font-size: 0.88rem;
+  }
+  .header-actions {
+    gap: 8px;
+  }
   .live-pill {
-    display: none;
+    padding: 5px 10px;
+    font-size: 0.78rem;
+  }
+  .floating-dock {
+    right: 10px;
+    bottom: 12px;
+  }
+}
+
+@media (max-width: 640px) {
+  .container {
+    padding: 0 14px;
+  }
+  .header-inner {
+    height: 60px;
+    gap: 8px;
+  }
+  .header-actions {
+    gap: 6px;
+  }
+  .header-actions .btn-sm {
+    padding: 6px 8px;
+    font-size: 0.76rem;
+  }
+  input,
+  select,
+  textarea {
+    font-size: 16px;
   }
   .hero-buttons {
     display: grid;
@@ -2602,7 +2661,8 @@ textarea:focus {
     padding: 10px 10px;
     font-size: 0.86rem;
   }
-  .hero-buttons .btn-primary {
+  .hero-buttons .btn-primary,
+  .hero-buttons .btn-whatsapp {
     grid-column: 1 / -1;
   }
   .stats-grid,
@@ -2616,7 +2676,59 @@ textarea:focus {
   .modal-actions-row {
     grid-template-columns: 1fr;
   }
+  .chat-header {
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 12px 14px;
+  }
+  .chat-header-tools {
+    width: 100%;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+  .chat-input-bar {
+    flex-wrap: wrap;
+    padding: 10px 12px;
+    gap: 8px;
+  }
+  .chat-input-bar input {
+    min-width: 100%;
+  }
+  .view-top-bar {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
   .hero {
-    padding-top: 32px;
+    padding-top: 28px;
+  }
+}
+
+@media (max-width: 420px) {
+  .logo-text {
+    font-size: 0.98rem;
+  }
+  .logo-icon {
+    width: 30px;
+    height: 30px;
+    font-size: 0.78rem;
+  }
+  .header-actions .tg-trigger .icon {
+    display: none;
+  }
+  .header-actions .btn-sm {
+    padding: 5px 7px;
+    font-size: 0.72rem;
+  }
+  .hero-title {
+    font-size: 1.72rem;
+  }
+  .mbar-btn {
+    font-size: 0.67rem;
+    padding: 7px 3px;
+    gap: 3px;
+  }
+  .modal-card {
+    padding: 20px 15px;
+    border-radius: 14px;
   }
 }
