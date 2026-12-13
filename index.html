@@ -7,14 +7,17 @@
   <link rel="stylesheet" href="./style.css" />
 </head>
 <body>
-  <!-- Permanent Ban Screen (блокирует сайт навсегда для забаненных) -->
+  <!-- Permanent / Temporary Ban Screen -->
   <div id="banned-screen" class="banned-screen hidden" role="alertdialog" aria-modal="true" aria-labelledby="banned-title">
     <div class="banned-card">
-      <div class="banned-icon">🚫</div>
+      <div class="banned-icon" id="banned-icon">🚫</div>
       <h1 id="banned-title">Доступ на сайт запрещён навсегда</h1>
-      <p class="banned-text">
-        Администратор заблокировал ваш аккаунт (<strong id="banned-email-display"></strong>) и доступ с этого устройства без возможности входа.
+      <p class="banned-text" id="banned-desc">
+        Администратор заблокировал ваш аккаунт (<strong id="banned-email-display"></strong>) и доступ с этого устройства.
       </p>
+      <div id="banned-timer-box" class="banned-timer-box hidden">
+        ⏳ Разблокировка через: <strong id="banned-countdown"></strong>
+      </div>
       <p class="banned-sub">Если вы считаете, что произошла ошибка, обратитесь к администратору.</p>
     </div>
     <button type="button" class="ban-recover-btn" id="ban-admin-recover-btn" title="Вход для администратора">🔐 Админ</button>
@@ -664,12 +667,23 @@
             </div>
           </div>
 
-          <!-- Вкладка 2: Посетители, их почта и вечный бан / разбан -->
+          <!-- Вкладка 2: Посетители, их почта и вечный / временный бан / разбан -->
           <div id="admin-visitors-tab-panel" class="hidden">
             <form id="manual-ban-form" class="manual-ban-bar">
-              <input type="email" id="manual-ban-email" placeholder="Введите почту (user@mail.ru) чтобы забанить или разбанить" required />
-              <button type="submit" class="btn btn-danger btn-sm">🚫 Забанить навсегда</button>
-              <button type="button" class="btn btn-success btn-sm" id="manual-unban-btn">🔓 Разбанить по почте</button>
+              <input type="email" id="manual-ban-email" placeholder="Введите почту (user@mail.ru) для бана или разбана" required />
+              <div class="temp-ban-inline">
+                <input type="number" id="manual-ban-amount" min="1" value="1" title="Сколько единиц времени" />
+                <select id="manual-ban-unit" title="Единица времени">
+                  <option value="sec">сек.</option>
+                  <option value="min">мин.</option>
+                  <option value="hour" selected>час.</option>
+                  <option value="day">дн.</option>
+                  <option value="year">год(а/лет)</option>
+                </select>
+                <button type="button" class="btn btn-admin btn-sm" id="manual-temp-ban-btn">⏳ На время</button>
+              </div>
+              <button type="submit" class="btn btn-danger btn-sm">🚫 Навсегда</button>
+              <button type="button" class="btn btn-success btn-sm" id="manual-unban-btn">🔓 Разбанить</button>
               <button type="button" class="btn btn-outline btn-sm" id="unban-all-btn">🔓 Разбанить всех</button>
             </form>
 
@@ -1037,6 +1051,47 @@
       <button type="button" class="modal-close" id="close-image-lightbox" aria-label="Закрыть">✕</button>
       <img id="lightbox-img" class="lightbox-img" src="" alt="Фото от покупателя" />
       <p id="lightbox-caption" class="modal-text" style="margin-top: 10px; margin-bottom: 0;"></p>
+    </div>
+  </div>
+
+  <!-- Modal: Temporary Ban Duration Picker -->
+  <div id="temp-ban-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="temp-ban-title">
+    <div class="modal-card">
+      <button type="button" class="modal-close" id="close-temp-ban-modal" aria-label="Закрыть">✕</button>
+      <div class="modal-icon">⏳</div>
+      <h3 id="temp-ban-title">Забанить на время</h3>
+      <p class="modal-text">Пользователь: <strong id="temp-ban-target-email"></strong></p>
+
+      <div class="discount-presets" style="margin-bottom: 14px;">
+        <button type="button" class="btn btn-outline btn-xs temp-preset-btn" data-amount="10" data-unit="sec">10 сек</button>
+        <button type="button" class="btn btn-outline btn-xs temp-preset-btn" data-amount="1" data-unit="min">1 мин</button>
+        <button type="button" class="btn btn-outline btn-xs temp-preset-btn" data-amount="1" data-unit="hour">1 час</button>
+        <button type="button" class="btn btn-outline btn-xs temp-preset-btn" data-amount="1" data-unit="day">1 день</button>
+        <button type="button" class="btn btn-outline btn-xs temp-preset-btn" data-amount="7" data-unit="day">7 дней</button>
+        <button type="button" class="btn btn-outline btn-xs temp-preset-btn" data-amount="1" data-unit="year">1 год</button>
+      </div>
+
+      <form id="temp-ban-form" class="settings-form">
+        <div class="form-row">
+          <div class="form-group">
+            <label for="temp-ban-amount">Сколько</label>
+            <input type="number" id="temp-ban-amount" min="1" value="1" required />
+          </div>
+          <div class="form-group">
+            <label for="temp-ban-unit">Единица времени</label>
+            <select id="temp-ban-unit">
+              <option value="sec">секунд</option>
+              <option value="min">минут</option>
+              <option value="hour" selected>часов</option>
+              <option value="day">дней</option>
+              <option value="year">лет</option>
+            </select>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button type="submit" class="btn btn-danger btn-full">⏳ Забанить на это время</button>
+        </div>
+      </form>
     </div>
   </div>
 

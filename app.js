@@ -608,23 +608,108 @@
     localStorage.setItem(STORAGE_KEYS.visitors, JSON.stringify(list.slice(0, 100)));
   }
 
-  function getBannedEmails() {
-    try {
-      const list = JSON.parse(localStorage.getItem(STORAGE_KEYS.bannedEmails) || '[]');
-      return Array.isArray(list) ? list : [];
-    } catch (_) {
-      return [];
-    }
+  const UNIT_MS = {
+    sec: 1000,
+    min: 60 * 1000,
+    hour: 60 * 60 * 1000,
+    day: 24 * 60 * 60 * 1000,
+    year: 365 * 24 * 60 * 60 * 1000
+  };
+
+  const UNIT_LABELS = {
+    sec: 'сек.',
+    min: 'мин.',
+    hour: 'ч.',
+    day: 'дн.',
+    year: 'г.'
+  };
+
+  function formatDurationLabel(amount, unit) {
+    return `${amount} ${UNIT_LABELS[unit] || unit}`;
   }
 
-  function saveBannedEmails(list) {
+  function formatRemainingTime(ms) {
+    if (ms <= 0) return '00:00:00';
+    const totalSec = Math.ceil(ms / 1000);
+    const years = Math.floor(totalSec / (365 * 86400));
+    const days = Math.floor((totalSec % (365 * 86400)) / 86400);
+    const hours = Math.floor((totalSec % 86400) / 3600);
+    const mins = Math.floor((totalSec % 3600) / 60);
+    const secs = totalSec % 60;
+    const hms = [hours, mins, secs].map((n) => String(n).padStart(2, '0')).join(':');
+    if (years > 0) return `${years} г. ${days} дн. ${hms}`;
+    if (days > 0) return `${days} дн. ${hms}`;
+    return hms;
+  }
+
+  function getBannedRecords() {
+    let raw = [];
+    try {
+      const parsed = JSON.parse(localStorage.getItem(STORAGE_KEYS.bannedEmails) || '[]');
+      raw = Array.isArray(parsed) ? parsed : [];
+    } catch (_) {
+      raw = [];
+    }
+
+    const nowMs = Date.now();
+    const nowLabel = `${new Date().toLocaleDateString('ru-RU')} ${formatTime()}`;
+    const active = [];
+    const expiredEmails = [];
+
+    raw.forEach((item) => {
+      const rec = typeof item === 'string'
+        ? { email: item.trim().toLowerCase(), expiresAt: null, durationLabel: '', bannedAt: '' }
+        : {
+            email: (item?.email || '').trim().toLowerCase(),
+            expiresAt: typeof item?.expiresAt === 'number' ? item.expiresAt : null,
+            durationLabel: item?.durationLabel || '',
+            bannedAt: item?.bannedAt || ''
+          };
+      if (!rec.email) return;
+      if (rec.expiresAt !== null && nowMs >= rec.expiresAt) {
+        expiredEmails.push(rec.email);
+      } else {
+        active.push(rec);
+      }
+    });
+
+    if (expiredEmails.length) {
+      saveBannedRecords(active);
+      const visitors = getVisitors();
+      let changed = false;
+      visitors.forEach((v) => {
+        if (expiredEmails.includes(v.email)) {
+          v.wasUnbanned = true;
+          v.unbannedAt = `${nowLabel} (истёк срок)`;
+          changed = true;
+        }
+      });
+      if (changed) saveVisitors(visitors);
+      const devBan = (localStorage.getItem(STORAGE_KEYS.deviceBanEmail) || '').trim().toLowerCase();
+      if (expiredEmails.includes(devBan)) {
+        localStorage.removeItem(STORAGE_KEYS.deviceBanEmail);
+      }
+    }
+
+    return active;
+  }
+
+  function saveBannedRecords(list) {
     localStorage.setItem(STORAGE_KEYS.bannedEmails, JSON.stringify(list));
   }
 
-  function isEmailBanned(email) {
-    if (!email) return false;
+  function getBannedEmails() {
+    return getBannedRecords().map((r) => r.email);
+  }
+
+  function getActiveBan(email) {
+    if (!email) return null;
     const clean = email.trim().toLowerCase();
-    return getBannedEmails().includes(clean);
+    return getBannedRecords().find((r) => r.email === clean) || null;
+  }
+
+  function isEmailBanned(email) {
+    return Boolean(getActiveBan(email));
   }
 
   function getCurrentVisitorEmail() {
@@ -679,41 +764,80 @@
     }
   }
 
+  let banTimerInterval = null;
+
   function enforceBanCheck() {
     if (isAdminUnlocked() && !buyerPreview) {
       $('#banned-screen').classList.add('hidden');
+      if (banTimerInterval) {
+        clearInterval(banTimerInterval);
+        banTimerInterval = null;
+      }
       return false;
     }
 
     const currentEmail = getCurrentVisitorEmail();
     const deviceBanEmail = (localStorage.getItem(STORAGE_KEYS.deviceBanEmail) || '').trim().toLowerCase();
-    const bannedEmail = isEmailBanned(currentEmail)
-      ? currentEmail
-      : isEmailBanned(deviceBanEmail)
-        ? deviceBanEmail
-        : '';
+    const ban = getActiveBan(currentEmail) || getActiveBan(deviceBanEmail);
 
-    if (bannedEmail) {
-      $('#banned-email-display').textContent = bannedEmail;
+    if (ban) {
       $('#banned-screen').classList.remove('hidden');
       $('#visitor-gate-modal').classList.add('hidden');
+
+      if (ban.expiresAt !== null) {
+        $('#banned-icon').textContent = '⏳';
+        $('#banned-title').textContent = 'Доступ на сайт временно ограничен';
+        $('#banned-desc').innerHTML = `Администратор ограничил доступ для <strong></strong> на срок: <strong></strong>.`;
+        $('#banned-desc').querySelectorAll('strong')[0].textContent = ban.email;
+        $('#banned-desc').querySelectorAll('strong')[1].textContent = ban.durationLabel || 'временно';
+        $('#banned-timer-box').classList.remove('hidden');
+        $('#banned-countdown').textContent = formatRemainingTime(ban.expiresAt - Date.now());
+
+        if (!banTimerInterval) {
+          banTimerInterval = setInterval(() => {
+            const freshBan = getActiveBan(ban.email);
+            if (!freshBan) {
+              clearInterval(banTimerInterval);
+              banTimerInterval = null;
+              enforceBanCheck();
+              renderAdminVisitors();
+              showToast('🔓 Срок временного бана истёк, доступ открыт!');
+              return;
+            }
+            $('#banned-countdown').textContent = formatRemainingTime(freshBan.expiresAt - Date.now());
+          }, 1000);
+        }
+      } else {
+        if (banTimerInterval) {
+          clearInterval(banTimerInterval);
+          banTimerInterval = null;
+        }
+        $('#banned-icon').textContent = '🚫';
+        $('#banned-title').textContent = 'Доступ на сайт запрещён навсегда';
+        $('#banned-desc').innerHTML = `Администратор заблокировал ваш аккаунт (<strong id="banned-email-display"></strong>) и доступ с этого устройства.`;
+        $('#banned-email-display').textContent = ban.email;
+        $('#banned-timer-box').classList.add('hidden');
+      }
       return true;
     }
 
+    if (banTimerInterval) {
+      clearInterval(banTimerInterval);
+      banTimerInterval = null;
+    }
     $('#banned-screen').classList.add('hidden');
     return false;
   }
 
-  function banEmailForever(rawEmail) {
+  function banEmail(rawEmail, durationMs = null, durationLabel = '') {
     const email = (rawEmail || '').trim().toLowerCase();
     if (!email) return;
 
     const now = `${new Date().toLocaleDateString('ru-RU')} ${formatTime()}`;
-    const banned = getBannedEmails();
-    if (!banned.includes(email)) {
-      banned.unshift(email);
-      saveBannedEmails(banned);
-    }
+    const expiresAt = typeof durationMs === 'number' && durationMs > 0 ? Date.now() + durationMs : null;
+    const records = getBannedRecords().filter((r) => r.email !== email);
+    records.unshift({ email, expiresAt, durationLabel, bannedAt: now });
+    saveBannedRecords(records);
 
     const visitors = getVisitors();
     const existing = visitors.find((v) => v.email === email);
@@ -742,7 +866,11 @@
     if (bc) {
       bc.postMessage({ type: 'ban_update', tabId, email });
     }
-    showToast(`🚫 ${email} забанен навсегда!`);
+    showToast(expiresAt ? `⏳ ${email} забанен на ${durationLabel}!` : `🚫 ${email} забанен навсегда!`);
+  }
+
+  function banEmailForever(rawEmail) {
+    banEmail(rawEmail, null, '');
   }
 
   function unbanEmail(rawEmail) {
@@ -751,8 +879,8 @@
 
     const now = `${new Date().toLocaleDateString('ru-RU')} ${formatTime()}`;
     const wasBanned = isEmailBanned(email);
-    const banned = getBannedEmails().filter((e) => e !== email);
-    saveBannedEmails(banned);
+    const records = getBannedRecords().filter((r) => r.email !== email);
+    saveBannedRecords(records);
 
     const visitors = getVisitors();
     const existing = visitors.find((v) => v.email === email);
@@ -785,7 +913,7 @@
       banned.includes(v.email) ? { ...v, wasUnbanned: true, unbannedAt: now } : v
     );
     saveVisitors(visitors);
-    saveBannedEmails([]);
+    saveBannedRecords([]);
     localStorage.removeItem(STORAGE_KEYS.deviceBanEmail);
 
     renderAdminVisitors();
@@ -1525,17 +1653,27 @@
   }
 
   let visitorFilter = 'all';
+  let tempBanTargetEmail = '';
+
+  function openTempBanModal(email) {
+    tempBanTargetEmail = email;
+    $('#temp-ban-target-email').textContent = email;
+    $('#temp-ban-amount').value = '1';
+    $('#temp-ban-unit').value = 'hour';
+    $('#temp-ban-modal').classList.remove('hidden');
+  }
 
   function renderAdminVisitors() {
     const rawVisitors = getVisitors();
-    const banned = getBannedEmails();
+    const banRecords = getBannedRecords();
+    const banByEmail = Object.fromEntries(banRecords.map((r) => [r.email, r]));
 
     // Объединяем список посетителей с теми, кто мог быть добавлен прямо в бан-лист
     const visitors = [...rawVisitors];
-    banned.forEach((bEmail) => {
-      if (!visitors.some((v) => v.email === bEmail)) {
+    banRecords.forEach((rec) => {
+      if (!visitors.some((v) => v.email === rec.email)) {
         visitors.unshift({
-          email: bEmail,
+          email: rec.email,
           firstVisit: '—',
           lastVisit: '—',
           visitsCount: 0,
@@ -1545,9 +1683,9 @@
       }
     });
 
-    const bannedCount = visitors.filter((v) => banned.includes(v.email)).length;
-    const activeCount = visitors.filter((v) => !banned.includes(v.email)).length;
-    const unbannedCount = visitors.filter((v) => !banned.includes(v.email) && v.wasUnbanned).length;
+    const bannedCount = visitors.filter((v) => Boolean(banByEmail[v.email])).length;
+    const activeCount = visitors.filter((v) => !banByEmail[v.email]).length;
+    const unbannedCount = visitors.filter((v) => !banByEmail[v.email] && v.wasUnbanned).length;
 
     $('#admin-tab-visitors-count').textContent = `${visitors.length} (${bannedCount} бан)`;
     $('#vfilter-all-count').textContent = String(visitors.length);
@@ -1559,7 +1697,7 @@
 
     const list = $('#admin-visitors-list');
     const filtered = visitors.filter((v) => {
-      const isBanned = banned.includes(v.email);
+      const isBanned = Boolean(banByEmail[v.email]);
       if (visitorFilter === 'banned') return isBanned;
       if (visitorFilter === 'active') return !isBanned;
       if (visitorFilter === 'unbanned') return !isBanned && !!v.wasUnbanned;
@@ -1573,7 +1711,8 @@
 
     list.innerHTML = '';
     filtered.forEach((v) => {
-      const isBanned = banned.includes(v.email);
+      const banRec = banByEmail[v.email] || null;
+      const isBanned = Boolean(banRec);
       const isUnbanned = !isBanned && !!v.wasUnbanned;
       const card = document.createElement('div');
       card.className = `visitor-card ${isBanned ? 'is-banned' : ''}`;
@@ -1586,7 +1725,10 @@
       emailEl.textContent = `📧 ${v.email}`;
 
       const statusEl = document.createElement('span');
-      if (isBanned) {
+      if (isBanned && banRec.expiresAt !== null) {
+        statusEl.className = 'status-pill status-new';
+        statusEl.textContent = `⏳ Ещё ${formatRemainingTime(banRec.expiresAt - Date.now())}`;
+      } else if (isBanned) {
         statusEl.className = 'status-pill status-new';
         statusEl.textContent = '🚫 Забанен навсегда';
       } else if (isUnbanned) {
@@ -1602,8 +1744,12 @@
 
       const meta = document.createElement('div');
       meta.className = 'visitor-meta';
-      const extraStatus = isBanned && v.bannedAt
-        ? ` • Бан: ${v.bannedAt}`
+      const extraStatus = isBanned
+        ? banRec.expiresAt !== null
+          ? ` • На срок: ${banRec.durationLabel}`
+          : v.bannedAt
+            ? ` • Бан: ${v.bannedAt}`
+            : ''
         : isUnbanned && v.unbannedAt
           ? ` • Разбанен: ${v.unbannedAt}`
           : '';
@@ -1620,10 +1766,17 @@
         unbanBtn.addEventListener('click', () => unbanEmail(v.email));
         actions.appendChild(unbanBtn);
       } else {
+        const tempBanBtn = document.createElement('button');
+        tempBanBtn.type = 'button';
+        tempBanBtn.className = 'btn btn-admin btn-xs';
+        tempBanBtn.textContent = '⏳ На время';
+        tempBanBtn.addEventListener('click', () => openTempBanModal(v.email));
+        actions.appendChild(tempBanBtn);
+
         const banBtn = document.createElement('button');
         banBtn.type = 'button';
         banBtn.className = 'btn btn-danger btn-xs';
-        banBtn.textContent = '🚫 Забанить навсегда';
+        banBtn.textContent = '🚫 Навсегда';
         banBtn.addEventListener('click', () => banEmailForever(v.email));
         actions.appendChild(banBtn);
       }
@@ -2189,6 +2342,50 @@
       banEmailForever(email);
       $('#manual-ban-email').value = '';
     });
+
+    $('#manual-temp-ban-btn').addEventListener('click', () => {
+      const email = $('#manual-ban-email').value.trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        showToast('Введите почту, которую нужно забанить на время.');
+        return;
+      }
+      const amount = Math.max(1, parseInt($('#manual-ban-amount').value || '1', 10));
+      const unit = $('#manual-ban-unit').value;
+      const ms = amount * (UNIT_MS[unit] || UNIT_MS.hour);
+      banEmail(email, ms, formatDurationLabel(amount, unit));
+      $('#manual-ban-email').value = '';
+    });
+
+    $('#close-temp-ban-modal').addEventListener('click', () => {
+      $('#temp-ban-modal').classList.add('hidden');
+    });
+
+    $$('.temp-preset-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        $('#temp-ban-amount').value = btn.dataset.amount;
+        $('#temp-ban-unit').value = btn.dataset.unit;
+      });
+    });
+
+    $('#temp-ban-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (!tempBanTargetEmail) return;
+      const amount = Math.max(1, parseInt($('#temp-ban-amount').value || '1', 10));
+      const unit = $('#temp-ban-unit').value;
+      const ms = amount * (UNIT_MS[unit] || UNIT_MS.hour);
+      banEmail(tempBanTargetEmail, ms, formatDurationLabel(amount, unit));
+      $('#temp-ban-modal').classList.add('hidden');
+      tempBanTargetEmail = '';
+    });
+
+    // Обновление таймеров временных банов в админке
+    setInterval(() => {
+      if (isAdminViewActive() && !$('#admin-visitors-tab-panel').classList.contains('hidden')) {
+        if (getBannedRecords().some((r) => r.expiresAt !== null)) {
+          renderAdminVisitors();
+        }
+      }
+    }, 5000);
 
     $('#manual-unban-btn').addEventListener('click', () => {
       const email = $('#manual-ban-email').value.trim().toLowerCase();
@@ -2889,7 +3086,7 @@
     });
 
     // Close modals when clicking backdrop
-    [$('#order-modal'), $('#ai-settings-modal'), $('#tg-bot-modal'), $('#admin-login-modal'), $('#project-preview-modal'), $('#image-lightbox-modal')].forEach((modal) => {
+    [$('#order-modal'), $('#ai-settings-modal'), $('#tg-bot-modal'), $('#admin-login-modal'), $('#project-preview-modal'), $('#image-lightbox-modal'), $('#temp-ban-modal')].forEach((modal) => {
       modal.addEventListener('click', (e) => {
         if (e.target === modal) modal.classList.add('hidden');
       });
