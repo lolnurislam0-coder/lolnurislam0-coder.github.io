@@ -620,6 +620,7 @@
 
             <div class="admin-toolbar-actions">
               <button type="button" class="btn btn-primary btn-sm" id="admin-buyer-mode-btn">🛍️ Зайти как покупатель</button>
+              <button type="button" class="btn btn-outline btn-sm" id="open-firebase-modal-btn">☁️ Облако (Firebase)</button>
               <button type="button" class="btn btn-outline btn-sm" id="admin-mark-read-btn">✓ Отметить все прочитанными</button>
               <button type="button" class="btn btn-outline btn-sm" id="open-tg-bot-modal-btn">✈️ Авто-уведомления в Telegram</button>
               <button type="button" class="btn btn-outline btn-sm" id="admin-clear-done-btn">🧹 Очистить выполненные</button>
@@ -669,6 +670,17 @@
 
           <!-- Вкладка 2: Посетители, их почта и вечный / временный бан / разбан -->
           <div id="admin-visitors-tab-panel" class="hidden">
+            <div class="cloud-sync-bar" id="cloud-sync-bar">
+              <div class="cloud-sync-info">
+                <span class="cloud-dot" id="cloud-sync-dot"></span>
+                <span id="cloud-sync-status">⚪ Firebase не подключён — видны только локальные входы с этого устройства</span>
+              </div>
+              <div class="cloud-sync-actions">
+                <button type="button" class="btn btn-primary btn-xs" id="sync-cloud-now-btn">🔄 Обновить из облака</button>
+                <button type="button" class="btn btn-outline btn-xs" id="open-firebase-from-visitors-btn">⚙️ Подключить Firebase</button>
+              </div>
+            </div>
+
             <form id="manual-ban-form" class="manual-ban-bar">
               <input type="email" id="manual-ban-email" placeholder="Введите почту (user@mail.ru) для бана или разбана" required />
               <div class="temp-ban-inline">
@@ -944,6 +956,43 @@
         </div>
         <div class="modal-actions">
           <button type="submit" class="btn btn-telegram btn-full">Сохранить и включить</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Firebase Realtime Database Cloud Sync (for Admin) -->
+  <div id="firebase-sync-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="firebase-modal-title">
+    <div class="modal-card modal-card-wide">
+      <button type="button" class="modal-close" id="close-firebase-modal" aria-label="Закрыть">✕</button>
+      <div class="modal-icon">☁️</div>
+      <h3 id="firebase-modal-title">Облачная база посетителей (Firebase)</h3>
+      <p class="modal-text">
+        Подключите бесплатную <strong>Firebase Realtime Database</strong>, чтобы видеть в админ-панели всех людей, которые заходят на сайт и вводят почту с любых телефонов и компьютеров, а баны работали на всех устройствах.
+      </p>
+
+      <div class="firebase-guide">
+        <div class="firebase-guide-title">Как получить ссылку за 1 минуту:</div>
+        <ol class="firebase-guide-steps">
+          <li>Откройте <strong>console.firebase.google.com</strong> и нажмите <strong>Create a project</strong>.</li>
+          <li>В меню слева откройте <strong>Build → Realtime Database → Create Database</strong>.</li>
+          <li>Выберите регион → <strong>Start in test mode</strong> → <strong>Enable</strong>.</li>
+          <li>Скопируйте ссылку базы вида <code>https://...-default-rtdb.firebaseio.com</code> и вставьте ниже.</li>
+        </ol>
+        <p class="firebase-guide-note">
+          💡 Чтобы база работала у <strong>всех новых посетителей</strong> с других телефонов, отправьте эту ссылку ассистенту в чат — я сразу прошью её в код сайта на GitHub!
+        </p>
+      </div>
+
+      <form id="firebase-sync-form" class="settings-form">
+        <div class="form-group">
+          <label for="firebase-url-input">Ссылка Firebase Realtime Database</label>
+          <input type="url" id="firebase-url-input" placeholder="https://my-site-default-rtdb.firebaseio.com" />
+        </div>
+        <div id="firebase-test-result" class="firebase-test-result hidden"></div>
+        <div class="modal-actions-row">
+          <button type="submit" class="btn btn-primary" id="save-firebase-btn">🔌 Проверить и подключить</button>
+          <button type="button" class="btn btn-outline" id="clear-firebase-url-btn">🧹 Отключить</button>
         </div>
       </form>
     </div>

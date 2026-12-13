@@ -2,6 +2,9 @@
   const TG_USERNAME = 'lolkaa123';
   const TG_BASE_URL = `https://t.me/${TG_USERNAME}`;
   const ADMIN_PASSWORD = '@kompo682';
+  // Вставьте сюда ссылку вашей Firebase Realtime Database (например: https://my-site-default-rtdb.firebaseio.com),
+  // чтобы все посетители с любых устройств автоматически сохранялись в вашу админку.
+  const DEFAULT_FIREBASE_URL = '';
 
   const STORAGE_KEYS = {
     totalVisits: 'devstudio_total_visits',
@@ -17,7 +20,8 @@
     bannedEmails: 'devstudio_banned_emails',
     deviceBanEmail: 'devstudio_device_ban_email',
     discountSettings: 'devstudio_discount_settings',
-    adsList: 'devstudio_ads_list'
+    adsList: 'devstudio_ads_list',
+    firebaseUrl: 'devstudio_firebase_url'
   };
 
   const PROJECT_LABELS = {
@@ -594,6 +598,332 @@
       .join('\n');
   }
 
+  // ---------- 1.75 Firebase Realtime Database Cloud Sync ----------
+  let lastCloudSyncAt = '';
+  let cloudSyncInFlight = false;
+
+  function normalizeFirebaseUrl(raw) {
+    const clean = (raw || '').trim().replace(/\/+$/, '');
+    if (!clean) return '';
+    if (!/^https:\/\/[a-z0-9.-]+(\.firebaseio\.com|\.firebasedatabase\.app)$/i.test(clean)) {
+      return '';
+    }
+    return clean;
+  }
+
+  function applyFirebaseUrlFromQuery() {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const paramUrl = normalizeFirebaseUrl(params.get('fb') || params.get('firebase') || '');
+      if (paramUrl) {
+        localStorage.setItem(STORAGE_KEYS.firebaseUrl, paramUrl);
+      }
+    } catch (_) {}
+  }
+
+  function getFirebaseUrl() {
+    applyFirebaseUrlFromQuery();
+    const saved = normalizeFirebaseUrl(localStorage.getItem(STORAGE_KEYS.firebaseUrl) || '');
+    return saved || normalizeFirebaseUrl(DEFAULT_FIREBASE_URL);
+  }
+
+  function emailToFirebaseKey(email) {
+    const bytes = new TextEncoder().encode((email || '').trim().toLowerCase());
+    let bin = '';
+    bytes.forEach((b) => {
+      bin += String.fromCharCode(b);
+    });
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  async function cloudRequest(path, options = {}) {
+    const base = getFirebaseUrl();
+    if (!base) return null;
+    const cleanPath = path.startsWith('/') ? path : `/${path}`;
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), 8000) : null;
+
+    try {
+      const res = await fetch(`${base}${cleanPath}`, {
+        method: options.method || 'GET',
+        headers: options.body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+        body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+        signal: ctrl ? ctrl.signal : undefined
+      });
+
+      if (!res.ok) {
+        if (res.status === 401 || res.status === 403) {
+          throw new Error('Firebase запретил доступ (401/403). Включите Test mode или ".read": true, ".write": true в Rules.');
+        }
+        if (res.status === 404) {
+          throw new Error('База Firebase не найдена (404). Проверьте ссылку.');
+        }
+        throw new Error(`Ошибка Firebase HTTP ${res.status}`);
+      }
+
+      const text = await res.text();
+      return text ? JSON.parse(text) : null;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  function updateCloudSyncUI(state, text) {
+    const dot = $('#cloud-sync-dot');
+    const label = $('#cloud-sync-status');
+    if (!dot || !label) return;
+    dot.classList.remove('connected', 'syncing', 'error');
+    if (state) dot.classList.add(state);
+    label.textContent = text;
+  }
+
+  function refreshCloudStatusIdle() {
+    const fbUrl = getFirebaseUrl();
+    if (!fbUrl) {
+      updateCloudSyncUI('', '⚪ Firebase не подключён — видны только локальные входы с этого устройства');
+      return;
+    }
+    const isGlobal = Boolean(normalizeFirebaseUrl(DEFAULT_FIREBASE_URL));
+    const scopeNote = isGlobal
+      ? 'подключён для всех устройств'
+      : 'подключён локально (пришлите ссылку в чат, чтобы прошить для всех)';
+    const timeNote = lastCloudSyncAt ? ` • обновлено в ${lastCloudSyncAt}` : '';
+    updateCloudSyncUI('connected', `🟢 Firebase ${scopeNote}${timeNote}`);
+  }
+
+  async function pushVisitorToCloud(localVisitor, opts = {}) {
+    if (!getFirebaseUrl() || !localVisitor?.email) return;
+    const key = emailToFirebaseKey(localVisitor.email);
+    try {
+      const remote = await cloudRequest(`/visitors/${key}.json`);
+      const nowMs = Date.now();
+      const incrementVisit = opts.incrementVisit === true;
+      const incrementOrder = opts.incrementOrder === true;
+
+      const merged = {
+        email: localVisitor.email,
+        firstVisit: remote?.firstVisit || localVisitor.firstVisit,
+        lastVisit: localVisitor.lastVisit || remote?.lastVisit,
+        visitsCount: remote
+          ? Math.max((remote.visitsCount || 0) + (incrementVisit ? 1 : 0), localVisitor.visitsCount || 0)
+          : (localVisitor.visitsCount ?? 1),
+        ordersCount: remote
+          ? Math.max((remote.ordersCount || 0) + (incrementOrder ? 1 : 0), localVisitor.ordersCount || 0)
+          : (localVisitor.ordersCount || 0),
+        device: localVisitor.device || remote?.device || 'Веб',
+        wasUnbanned: opts.wasUnbanned !== undefined ? opts.wasUnbanned : Boolean(remote?.wasUnbanned ?? localVisitor.wasUnbanned),
+        bannedAt: opts.bannedAt !== undefined ? opts.bannedAt : (localVisitor.bannedAt || remote?.bannedAt || ''),
+        unbannedAt: opts.unbannedAt !== undefined ? opts.unbannedAt : (localVisitor.unbannedAt || remote?.unbannedAt || ''),
+        updatedAt: nowMs
+      };
+
+      await cloudRequest(`/visitors/${key}.json`, { method: 'PUT', body: merged });
+    } catch (err) {
+      if (isAdminUnlocked()) {
+        updateCloudSyncUI('error', `🔴 Ошибка синхронизации Firebase: ${err.message}`);
+      }
+    }
+  }
+
+  async function pushBanToCloud(banRecord) {
+    if (!getFirebaseUrl() || !banRecord?.email) return;
+    const key = emailToFirebaseKey(banRecord.email);
+    try {
+      await cloudRequest(`/bans/${key}.json`, {
+        method: 'PUT',
+        body: {
+          email: banRecord.email,
+          expiresAt: banRecord.expiresAt,
+          durationLabel: banRecord.durationLabel || '',
+          bannedAt: banRecord.bannedAt || '',
+          updatedAt: Date.now()
+        }
+      });
+    } catch (_) {}
+  }
+
+  async function deleteBanFromCloud(email) {
+    if (!getFirebaseUrl() || !email) return;
+    const key = emailToFirebaseKey(email);
+    try {
+      await cloudRequest(`/bans/${key}.json`, { method: 'DELETE' });
+    } catch (_) {}
+  }
+
+  async function deleteVisitorFromCloud(email) {
+    if (!getFirebaseUrl() || !email) return;
+    const key = emailToFirebaseKey(email);
+    try {
+      await cloudRequest(`/visitors/${key}.json`, { method: 'DELETE' });
+    } catch (_) {}
+  }
+
+  async function clearAllBansInCloud(unbannedEmails = []) {
+    if (!getFirebaseUrl()) return;
+    try {
+      await cloudRequest('/bans.json', { method: 'DELETE' });
+      const now = `${new Date().toLocaleDateString('ru-RU')} ${formatTime()}`;
+      await Promise.all(
+        unbannedEmails.map((email) =>
+          cloudRequest(`/visitors/${emailToFirebaseKey(email)}.json`, {
+            method: 'PATCH',
+            body: { wasUnbanned: true, unbannedAt: now, updatedAt: Date.now() }
+          }).catch(() => null)
+        )
+      );
+    } catch (_) {}
+  }
+
+  async function checkCloudBanForEmail(rawEmail) {
+    const email = (rawEmail || '').trim().toLowerCase();
+    if (!getFirebaseUrl() || !email) return getActiveBan(email);
+    const key = emailToFirebaseKey(email);
+    try {
+      const remoteBan = await cloudRequest(`/bans/${key}.json`);
+      const nowMs = Date.now();
+
+      if (remoteBan && remoteBan.email) {
+        const expiresAt = typeof remoteBan.expiresAt === 'number' ? remoteBan.expiresAt : null;
+        if (expiresAt !== null && nowMs >= expiresAt) {
+          await deleteBanFromCloud(email);
+          const remaining = getBannedRecords().filter((r) => r.email !== email);
+          saveBannedRecords(remaining);
+          return null;
+        }
+        const rec = {
+          email: remoteBan.email.trim().toLowerCase(),
+          expiresAt,
+          durationLabel: remoteBan.durationLabel || '',
+          bannedAt: remoteBan.bannedAt || ''
+        };
+        const updated = [rec, ...getBannedRecords().filter((r) => r.email !== rec.email)];
+        saveBannedRecords(updated);
+        return rec;
+      }
+
+      // Если в облаке бана нет — снимаем локальный бан для этого email
+      if (isEmailBanned(email)) {
+        saveBannedRecords(getBannedRecords().filter((r) => r.email !== email));
+        if ((localStorage.getItem(STORAGE_KEYS.deviceBanEmail) || '').trim().toLowerCase() === email) {
+          localStorage.removeItem(STORAGE_KEYS.deviceBanEmail);
+        }
+      }
+      return null;
+    } catch (_) {
+      return getActiveBan(email);
+    }
+  }
+
+  async function syncAdminCloud(opts = { silent: false }) {
+    if (!isAdminUnlocked()) return;
+    const fbUrl = getFirebaseUrl();
+    if (!fbUrl) {
+      refreshCloudStatusIdle();
+      return;
+    }
+    if (cloudSyncInFlight) return;
+    cloudSyncInFlight = true;
+    updateCloudSyncUI('syncing', '🟡 Загрузка посетителей из Firebase...');
+
+    try {
+      const [remoteVisitorsObj, remoteBansObj] = await Promise.all([
+        cloudRequest('/visitors.json'),
+        cloudRequest('/bans.json')
+      ]);
+
+      // 1. Синхронизация посетителей (облако + локальные, сортировка по свежести)
+      const byEmail = new Map();
+      getVisitors().forEach((v) => {
+        if (v?.email) byEmail.set(v.email.trim().toLowerCase(), { ...v });
+      });
+
+      if (remoteVisitorsObj && typeof remoteVisitorsObj === 'object') {
+        Object.values(remoteVisitorsObj).forEach((rv) => {
+          if (!rv?.email) return;
+          const email = rv.email.trim().toLowerCase();
+          const prev = byEmail.get(email);
+          if (!prev) {
+            byEmail.set(email, {
+              email,
+              firstVisit: rv.firstVisit || '—',
+              lastVisit: rv.lastVisit || rv.firstVisit || '—',
+              visitsCount: rv.visitsCount ?? 1,
+              ordersCount: rv.ordersCount || 0,
+              device: rv.device || 'Веб',
+              wasUnbanned: Boolean(rv.wasUnbanned),
+              bannedAt: rv.bannedAt || '',
+              unbannedAt: rv.unbannedAt || '',
+              updatedAt: rv.updatedAt || 0
+            });
+          } else {
+            const pickRemoteStatus = (rv.updatedAt || 0) >= (prev.updatedAt || 0);
+            byEmail.set(email, {
+              email,
+              firstVisit: rv.firstVisit && rv.firstVisit !== '—' ? rv.firstVisit : prev.firstVisit,
+              lastVisit: pickRemoteStatus ? (rv.lastVisit || prev.lastVisit) : (prev.lastVisit || rv.lastVisit),
+              visitsCount: Math.max(rv.visitsCount || 0, prev.visitsCount || 0),
+              ordersCount: Math.max(rv.ordersCount || 0, prev.ordersCount || 0),
+              device: pickRemoteStatus ? (rv.device || prev.device) : (prev.device || rv.device),
+              wasUnbanned: pickRemoteStatus ? Boolean(rv.wasUnbanned) : Boolean(prev.wasUnbanned),
+              bannedAt: pickRemoteStatus ? (rv.bannedAt || prev.bannedAt || '') : (prev.bannedAt || ''),
+              unbannedAt: pickRemoteStatus ? (rv.unbannedAt || prev.unbannedAt || '') : (prev.unbannedAt || ''),
+              updatedAt: Math.max(rv.updatedAt || 0, prev.updatedAt || 0)
+            });
+          }
+        });
+      }
+
+      const mergedVisitors = Array.from(byEmail.values()).sort(
+        (a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)
+      );
+      saveVisitors(mergedVisitors);
+
+      // 2. Синхронизация банов из Firebase
+      const nowMs = Date.now();
+      const activeRemoteBans = [];
+      const expiredKeys = [];
+
+      if (remoteBansObj && typeof remoteBansObj === 'object') {
+        Object.entries(remoteBansObj).forEach(([key, rb]) => {
+          if (!rb?.email) return;
+          const email = rb.email.trim().toLowerCase();
+          const expiresAt = typeof rb.expiresAt === 'number' ? rb.expiresAt : null;
+          if (expiresAt !== null && nowMs >= expiresAt) {
+            expiredKeys.push({ key, email });
+          } else {
+            activeRemoteBans.push({
+              email,
+              expiresAt,
+              durationLabel: rb.durationLabel || '',
+              bannedAt: rb.bannedAt || ''
+            });
+          }
+        });
+      }
+
+      if (expiredKeys.length) {
+        await Promise.all(
+          expiredKeys.map(({ key }) => cloudRequest(`/bans/${key}.json`, { method: 'DELETE' }).catch(() => null))
+        );
+      }
+
+      saveBannedRecords(activeRemoteBans);
+      lastCloudSyncAt = formatTime();
+      refreshCloudStatusIdle();
+      renderAdminVisitors();
+      if (!opts.silent) {
+        showToast(`☁️ Загружено из Firebase: посетителей — ${mergedVisitors.length}`);
+      }
+    } catch (err) {
+      updateCloudSyncUI('error', `🔴 ${err.message}`);
+      if (!opts.silent) {
+        showToast(err.message);
+      }
+    } finally {
+      cloudSyncInFlight = false;
+    }
+  }
+
   // ---------- 1.8 Visitors & Permanent Ban System ----------
   function getVisitors() {
     try {
@@ -738,26 +1068,35 @@
     syncVisitorPill();
 
     const now = `${new Date().toLocaleDateString('ru-RU')} ${formatTime()}`;
+    const nowMs = Date.now();
     const visitors = getVisitors();
-    const existing = visitors.find((v) => v.email === email);
+    let target = visitors.find((v) => v.email === email);
 
-    if (existing) {
-      existing.lastVisit = now;
-      existing.visitsCount = (existing.visitsCount || 1) + (incrementOrder ? 0 : 1);
-      if (incrementOrder) existing.ordersCount = (existing.ordersCount || 0) + 1;
+    if (target) {
+      target.lastVisit = now;
+      target.visitsCount = (target.visitsCount || 1) + (incrementOrder ? 0 : 1);
+      if (incrementOrder) target.ordersCount = (target.ordersCount || 0) + 1;
+      target.updatedAt = nowMs;
     } else {
-      visitors.unshift({
+      target = {
         email,
         firstVisit: now,
         lastVisit: now,
         visitsCount: 1,
         ordersCount: incrementOrder ? 1 : 0,
-        device: navigator.userAgent.includes('Mobile') ? 'Телефон' : 'ПК'
-      });
+        device: navigator.userAgent.includes('Mobile') ? 'Телефон' : 'ПК',
+        updatedAt: nowMs
+      };
+      visitors.unshift(target);
     }
 
     saveVisitors(visitors);
     renderAdminVisitors();
+
+    pushVisitorToCloud(target, {
+      incrementVisit: !incrementOrder,
+      incrementOrder
+    });
 
     if (bc) {
       bc.postMessage({ type: 'visitors_update', tabId });
@@ -799,6 +1138,7 @@
             if (!freshBan) {
               clearInterval(banTimerInterval);
               banTimerInterval = null;
+              deleteBanFromCloud(ban.email);
               enforceBanCheck();
               renderAdminVisitors();
               showToast('🔓 Срок временного бана истёк, доступ открыт!');
@@ -834,18 +1174,21 @@
     if (!email) return;
 
     const now = `${new Date().toLocaleDateString('ru-RU')} ${formatTime()}`;
-    const expiresAt = typeof durationMs === 'number' && durationMs > 0 ? Date.now() + durationMs : null;
+    const nowMs = Date.now();
+    const expiresAt = typeof durationMs === 'number' && durationMs > 0 ? nowMs + durationMs : null;
+    const banRecord = { email, expiresAt, durationLabel, bannedAt: now };
     const records = getBannedRecords().filter((r) => r.email !== email);
-    records.unshift({ email, expiresAt, durationLabel, bannedAt: now });
+    records.unshift(banRecord);
     saveBannedRecords(records);
 
     const visitors = getVisitors();
-    const existing = visitors.find((v) => v.email === email);
-    if (existing) {
-      existing.wasUnbanned = false;
-      existing.bannedAt = now;
+    let target = visitors.find((v) => v.email === email);
+    if (target) {
+      target.wasUnbanned = false;
+      target.bannedAt = now;
+      target.updatedAt = nowMs;
     } else {
-      visitors.unshift({
+      target = {
         email,
         firstVisit: now,
         lastVisit: now,
@@ -853,14 +1196,19 @@
         ordersCount: 0,
         device: 'Добавлен вручную',
         wasUnbanned: false,
-        bannedAt: now
-      });
+        bannedAt: now,
+        updatedAt: nowMs
+      };
+      visitors.unshift(target);
     }
     saveVisitors(visitors);
 
     if (getCurrentVisitorEmail() === email) {
       localStorage.setItem(STORAGE_KEYS.deviceBanEmail, email);
     }
+
+    pushBanToCloud(banRecord);
+    pushVisitorToCloud(target, { wasUnbanned: false, bannedAt: now });
 
     renderAdminVisitors();
     if (bc) {
@@ -878,6 +1226,7 @@
     if (!email) return;
 
     const now = `${new Date().toLocaleDateString('ru-RU')} ${formatTime()}`;
+    const nowMs = Date.now();
     const wasBanned = isEmailBanned(email);
     const records = getBannedRecords().filter((r) => r.email !== email);
     saveBannedRecords(records);
@@ -887,8 +1236,12 @@
     if (existing) {
       existing.wasUnbanned = true;
       existing.unbannedAt = now;
+      existing.updatedAt = nowMs;
       saveVisitors(visitors);
+      pushVisitorToCloud(existing, { wasUnbanned: true, unbannedAt: now });
     }
+
+    deleteBanFromCloud(email);
 
     if ((localStorage.getItem(STORAGE_KEYS.deviceBanEmail) || '').trim().toLowerCase() === email) {
       localStorage.removeItem(STORAGE_KEYS.deviceBanEmail);
@@ -909,12 +1262,15 @@
     }
 
     const now = `${new Date().toLocaleDateString('ru-RU')} ${formatTime()}`;
+    const nowMs = Date.now();
     const visitors = getVisitors().map((v) =>
-      banned.includes(v.email) ? { ...v, wasUnbanned: true, unbannedAt: now } : v
+      banned.includes(v.email) ? { ...v, wasUnbanned: true, unbannedAt: now, updatedAt: nowMs } : v
     );
     saveVisitors(visitors);
     saveBannedRecords([]);
     localStorage.removeItem(STORAGE_KEYS.deviceBanEmail);
+
+    clearAllBansInCloud(banned);
 
     renderAdminVisitors();
     if (bc) {
@@ -940,7 +1296,33 @@
       $('#visitor-gate-modal').classList.remove('hidden');
     }
 
-    $('#visitor-gate-form').addEventListener('submit', (e) => {
+    // Если посетитель уже входил ранее, фиксируем новый визит в облаке и проверяем удалённый бан/разбан
+    const bootEmail = getCurrentVisitorEmail();
+    const bootDeviceBanEmail = (localStorage.getItem(STORAGE_KEYS.deviceBanEmail) || '').trim().toLowerCase();
+    if (bootEmail && !isAdminUnlocked()) {
+      (async () => {
+        const remoteBan = await checkCloudBanForEmail(bootEmail);
+        if (!remoteBan && bootDeviceBanEmail && bootDeviceBanEmail !== bootEmail) {
+          await checkCloudBanForEmail(bootDeviceBanEmail);
+        }
+        const nowBanned = enforceBanCheck();
+        if (!nowBanned) {
+          recordVisitorEntry(bootEmail, false);
+        }
+      })();
+    }
+
+    // Периодическая проверка удалённого бана/разбана для посетителя (каждые 20 сек)
+    setInterval(() => {
+      if (isAdminUnlocked() && !buyerPreview) return;
+      const email = getCurrentVisitorEmail() || (localStorage.getItem(STORAGE_KEYS.deviceBanEmail) || '').trim().toLowerCase();
+      if (!email || !getFirebaseUrl()) return;
+      checkCloudBanForEmail(email).then(() => {
+        enforceBanCheck();
+      });
+    }, 20000);
+
+    $('#visitor-gate-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const email = $('#visitor-gate-email').value.trim().toLowerCase();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -949,16 +1331,31 @@
       }
       $('#visitor-gate-error').classList.add('hidden');
 
-      if (isEmailBanned(email)) {
-        localStorage.setItem(STORAGE_KEYS.currentVisitorEmail, email);
-        localStorage.setItem(STORAGE_KEYS.deviceBanEmail, email);
-        enforceBanCheck();
-        return;
+      const submitBtn = $('#visitor-gate-form button[type="submit"]');
+      const origText = submitBtn ? submitBtn.textContent : '';
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Проверка...';
       }
 
-      recordVisitorEntry(email, false);
-      $('#visitor-gate-modal').classList.add('hidden');
-      showToast(`Добро пожаловать, ${email}!`);
+      try {
+        await checkCloudBanForEmail(email);
+        if (isEmailBanned(email)) {
+          localStorage.setItem(STORAGE_KEYS.currentVisitorEmail, email);
+          localStorage.setItem(STORAGE_KEYS.deviceBanEmail, email);
+          enforceBanCheck();
+          return;
+        }
+
+        recordVisitorEntry(email, false);
+        $('#visitor-gate-modal').classList.add('hidden');
+        showToast(`Добро пожаловать, ${email}!`);
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = origText;
+        }
+      }
     });
 
     $('#gate-admin-btn').addEventListener('click', () => {
@@ -1482,6 +1879,7 @@
         syncAdminVisibility();
       }
       switchView('admin');
+      syncAdminCloud({ silent: true });
       showToast(`Открыта Админ-панель (@${TG_USERNAME}).`);
       return;
     }
@@ -1797,6 +2195,7 @@
       delVisitorBtn.textContent = '🗑️ Убрать';
       delVisitorBtn.addEventListener('click', () => {
         saveVisitors(getVisitors().filter((item) => item.email !== v.email));
+        deleteVisitorFromCloud(v.email);
         renderAdminVisitors();
       });
       actions.appendChild(delVisitorBtn);
@@ -2315,7 +2714,17 @@
     });
   }
 
+  function openFirebaseModal() {
+    $('#firebase-url-input').value = getFirebaseUrl() || '';
+    const box = $('#firebase-test-result');
+    box.classList.add('hidden');
+    box.classList.remove('ok', 'err');
+    $('#firebase-sync-modal').classList.remove('hidden');
+  }
+
   function initAdminPanel() {
+    refreshCloudStatusIdle();
+
     $$('.admin-mtab').forEach((tab) => {
       tab.addEventListener('click', () => {
         $$('.admin-mtab').forEach((t) => t.classList.remove('active'));
@@ -2327,10 +2736,90 @@
         $('#admin-discounts-tab-panel').classList.toggle('hidden', target !== 'discounts');
         $('#admin-ads-tab-panel').classList.toggle('hidden', target !== 'ads');
         if (target === 'photos') renderAdminBuyerPhotos();
-        if (target === 'visitors') renderAdminVisitors();
+        if (target === 'visitors') {
+          renderAdminVisitors();
+          syncAdminCloud({ silent: true });
+        }
         if (target === 'ads') renderAdminAds();
       });
     });
+
+    $('#open-firebase-modal-btn').addEventListener('click', openFirebaseModal);
+    $('#open-firebase-from-visitors-btn').addEventListener('click', openFirebaseModal);
+    $('#close-firebase-modal').addEventListener('click', () => {
+      $('#firebase-sync-modal').classList.add('hidden');
+    });
+
+    $('#sync-cloud-now-btn').addEventListener('click', () => {
+      if (!getFirebaseUrl()) {
+        openFirebaseModal();
+        showToast('Сначала вставьте ссылку Firebase.');
+        return;
+      }
+      syncAdminCloud({ silent: false });
+    });
+
+    $('#clear-firebase-url-btn').addEventListener('click', () => {
+      localStorage.removeItem(STORAGE_KEYS.firebaseUrl);
+      $('#firebase-url-input').value = '';
+      const box = $('#firebase-test-result');
+      box.className = 'firebase-test-result';
+      box.classList.add('hidden');
+      refreshCloudStatusIdle();
+      showToast('Ссылка Firebase удалена из настроек этого браузера.');
+    });
+
+    $('#firebase-sync-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const raw = $('#firebase-url-input').value;
+      const clean = normalizeFirebaseUrl(raw);
+      const box = $('#firebase-test-result');
+      const saveBtn = $('#save-firebase-btn');
+
+      if (!clean) {
+        box.textContent = '❌ Неверная ссылка. Она должна начинаться с https:// и заканчиваться на .firebaseio.com или .firebasedatabase.app';
+        box.className = 'firebase-test-result err';
+        return;
+      }
+
+      saveBtn.disabled = true;
+      saveBtn.textContent = 'Проверка...';
+      box.className = 'firebase-test-result hidden';
+
+      try {
+        const res = await fetch(`${clean}/ping.json`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ok: true, at: Date.now() })
+        });
+        if (!res.ok) {
+          throw new Error(
+            res.status === 401 || res.status === 403
+              ? 'Нет прав на запись (401/403). В Firebase -> Realtime Database -> Rules выберите Test mode или ".read": true, ".write": true'
+              : `Firebase вернул HTTP ${res.status}. Проверьте ссылку.`
+          );
+        }
+        localStorage.setItem(STORAGE_KEYS.firebaseUrl, clean);
+        box.textContent = '✅ Firebase подключён и проверен! Теперь загружаем список посетителей...';
+        box.className = 'firebase-test-result ok';
+        await syncAdminCloud({ silent: true });
+        showToast('✅ Облачная база Firebase подключена!');
+        setTimeout(() => $('#firebase-sync-modal').classList.add('hidden'), 900);
+      } catch (err) {
+        box.textContent = `❌ ${err.message}`;
+        box.className = 'firebase-test-result err';
+      } finally {
+        saveBtn.disabled = false;
+        saveBtn.textContent = '🔌 Проверить и подключить';
+      }
+    });
+
+    // Автообновление списка посетителей из Firebase каждые 10 сек при открытой админке
+    setInterval(() => {
+      if (isAdminViewActive() && getFirebaseUrl()) {
+        syncAdminCloud({ silent: true });
+      }
+    }, 10000);
 
     $('#manual-ban-form').addEventListener('submit', (e) => {
       e.preventDefault();
@@ -2480,6 +2969,7 @@
       $('#banned-screen').classList.add('hidden');
       syncAdminVisibility();
       renderAdminVisitors();
+      syncAdminCloud({ silent: true });
       switchView('admin');
       showToast(`Добро пожаловать в админку, @${TG_USERNAME}!`);
     });
@@ -2497,6 +2987,7 @@
       syncAdminVisibility();
       enforceBanCheck();
       renderAdminVisitors();
+      syncAdminCloud({ silent: true });
       switchView('admin');
       showToast('Вы вернулись в Админ-панель.');
     });
@@ -3086,7 +3577,7 @@
     });
 
     // Close modals when clicking backdrop
-    [$('#order-modal'), $('#ai-settings-modal'), $('#tg-bot-modal'), $('#admin-login-modal'), $('#project-preview-modal'), $('#image-lightbox-modal'), $('#temp-ban-modal')].forEach((modal) => {
+    [$('#order-modal'), $('#ai-settings-modal'), $('#tg-bot-modal'), $('#firebase-sync-modal'), $('#admin-login-modal'), $('#project-preview-modal'), $('#image-lightbox-modal'), $('#temp-ban-modal')].forEach((modal) => {
       modal.addEventListener('click', (e) => {
         if (e.target === modal) modal.classList.add('hidden');
       });
