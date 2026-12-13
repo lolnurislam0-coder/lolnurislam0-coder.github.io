@@ -796,6 +796,15 @@
   }
 
   function initVisitorGate() {
+    // Одноразовое снятие бана по запросу администратора для kompotroman50@gmail.com
+    const targetUnban = 'kompotroman50@gmail.com';
+    if (!localStorage.getItem('devstudio_unban_kompotroman50_v1')) {
+      localStorage.setItem('devstudio_unban_kompotroman50_v1', '1');
+      if (isEmailBanned(targetUnban) || (localStorage.getItem(STORAGE_KEYS.deviceBanEmail) || '').trim().toLowerCase() === targetUnban) {
+        unbanEmail(targetUnban);
+      }
+    }
+
     syncVisitorPill();
     const isBanned = enforceBanCheck();
 
