@@ -939,23 +939,40 @@
 
   <!-- Modal: Telegram Bot Auto-Forward Settings (for Admin) -->
   <div id="tg-bot-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="tg-bot-title">
-    <div class="modal-card">
+    <div class="modal-card modal-card-wide">
       <button type="button" class="modal-close" id="close-tg-bot-modal" aria-label="Закрыть">✕</button>
-      <h3 id="tg-bot-title">Авто-уведомления в Telegram</h3>
+      <div class="modal-icon">✈️</div>
+      <h3 id="tg-bot-title">Уведомления о входах и заявках в Telegram</h3>
       <p class="modal-text">
-        По умолчанию все заявки сразу прилетают в вашу Админ-панель на сайте. Если хотите, чтобы они дополнительно прилетали вам в личный Telegram от бота — укажите Bot Token (от @BotFather) и ваш Chat ID.
+        Когда любой человек введёт почту при входе или отправит заявку, вам сразу придёт сообщение в Telegram-бот.
       </p>
+      <div class="firebase-guide">
+        <div class="firebase-guide-title">Как настроить за 30 секунд:</div>
+        <ol class="firebase-guide-steps">
+          <li>Откройте в Telegram бота <strong>@BotFather</strong> и отправьте <code>/newbot</code> → введите имя и username бота.</li>
+          <li>Скопируйте полученный <strong>Bot Token</strong> и вставьте в поле ниже.</li>
+          <li>Откройте созданного бота и нажмите <strong>Start</strong> (<code>/start</code>), затем нажмите кнопку <strong>«🔍 Найти Chat ID»</strong> ниже.</li>
+        </ol>
+        <p class="firebase-guide-note">
+          💡 Чтобы уведомления приходили от <strong>всех чужих телефонов</strong>, отправьте Token и Chat ID ассистенту в чат — я сразу прошью их в сайт на GitHub!
+        </p>
+      </div>
       <form id="tg-bot-form" class="settings-form">
         <div class="form-group">
           <label for="tg-bot-token">Telegram Bot Token</label>
-          <input type="password" id="tg-bot-token" placeholder="123456789:ABCdef..." />
+          <input type="text" id="tg-bot-token" placeholder="123456789:ABCdef..." autocomplete="off" />
         </div>
         <div class="form-group">
-          <label for="tg-chat-id">Ваш Telegram Chat ID</label>
-          <input type="text" id="tg-chat-id" placeholder="Например, 987654321" />
+          <label for="tg-chat-id">Ваш Telegram Chat ID (можно найти кнопкой ниже)</label>
+          <div class="temp-ban-inline" style="width: 100%;">
+            <input type="text" id="tg-chat-id" placeholder="Например, 987654321" style="flex: 1;" />
+            <button type="button" class="btn btn-outline btn-sm" id="find-tg-chat-id-btn">🔍 Найти Chat ID</button>
+          </div>
         </div>
-        <div class="modal-actions">
-          <button type="submit" class="btn btn-telegram btn-full">Сохранить и включить</button>
+        <div id="tg-test-result" class="firebase-test-result hidden"></div>
+        <div class="modal-actions-row">
+          <button type="submit" class="btn btn-telegram" id="save-tg-bot-btn">✈️ Проверить и включить</button>
+          <button type="button" class="btn btn-outline" id="clear-tg-bot-btn">🧹 Очистить</button>
         </div>
       </form>
     </div>

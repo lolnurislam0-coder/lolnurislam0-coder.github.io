@@ -5,6 +5,9 @@
   // Вставьте сюда ссылку вашей Firebase Realtime Database (например: https://my-site-default-rtdb.firebaseio.com),
   // чтобы все посетители с любых устройств автоматически сохранялись в вашу админку.
   const DEFAULT_FIREBASE_URL = '';
+  // При желании прошить уведомления в Telegram-бот для всех посетителей с любых телефонов:
+  const DEFAULT_TG_BOT_TOKEN = '';
+  const DEFAULT_TG_CHAT_ID = '';
 
   const STORAGE_KEYS = {
     totalVisits: 'devstudio_total_visits',
@@ -1060,7 +1063,7 @@
     }
   }
 
-  function recordVisitorEntry(rawEmail, incrementOrder = false) {
+  function recordVisitorEntry(rawEmail, incrementOrder = false, opts = {}) {
     const email = (rawEmail || '').trim().toLowerCase();
     if (!email) return;
 
@@ -1071,6 +1074,7 @@
     const nowMs = Date.now();
     const visitors = getVisitors();
     let target = visitors.find((v) => v.email === email);
+    const isFirstTime = !target;
 
     if (target) {
       target.lastVisit = now;
@@ -1097,6 +1101,10 @@
       incrementVisit: !incrementOrder,
       incrementOrder
     });
+
+    if (!incrementOrder && opts.notifyTg !== false) {
+      notifyAdminVisitorEntry(target, isFirstTime, Boolean(opts.isBootReturn));
+    }
 
     if (bc) {
       bc.postMessage({ type: 'visitors_update', tabId });
@@ -1307,7 +1315,7 @@
         }
         const nowBanned = enforceBanCheck();
         if (!nowBanned) {
-          recordVisitorEntry(bootEmail, false);
+          recordVisitorEntry(bootEmail, false, { isBootReturn: true });
         }
       })();
     }
@@ -1374,29 +1382,66 @@
   }
 
   function getTgBotSettings() {
+    let saved = null;
     try {
-      return JSON.parse(localStorage.getItem(STORAGE_KEYS.tgBotSettings) || 'null') || {
-        token: '',
-        chatId: ''
-      };
+      saved = JSON.parse(localStorage.getItem(STORAGE_KEYS.tgBotSettings) || 'null');
     } catch (_) {
-      return { token: '', chatId: '' };
+      saved = null;
     }
+    return {
+      token: (saved?.token || DEFAULT_TG_BOT_TOKEN || '').trim(),
+      chatId: (saved?.chatId || DEFAULT_TG_CHAT_ID || '').trim()
+    };
   }
 
-  async function notifyAdminTelegramBot(order) {
-    const { token, chatId } = getTgBotSettings();
-    if (!token || !chatId) return;
-    const text = `🔔 Новая заявка на сайте!\n\n${formatOrderBrief(order)}`;
+  async function sendTelegramAlert(text, overrideSettings = null) {
+    const { token, chatId } = overrideSettings || getTgBotSettings();
+    if (!token || !chatId) return { ok: false, reason: 'missing' };
     try {
-      await fetch(`https://api.telegram.org/bot${encodeURIComponent(token)}/sendMessage`, {
+      const res = await fetch(`https://api.telegram.org/bot${encodeURIComponent(token)}/sendMessage`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ chat_id: chatId, text })
       });
-    } catch (_) {
-      // Silent fail if offline/restricted
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok) {
+        return { ok: false, error: data?.description || `HTTP ${res.status}` };
+      }
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err.message };
     }
+  }
+
+  function notifyAdminVisitorEntry(visitor, isFirstTime = false, isBootReturn = false) {
+    const { token, chatId } = getTgBotSettings();
+    if (!token || !chatId || !visitor?.email) return;
+
+    const sessionKey = `devstudio_tg_visit_${visitor.email}`;
+    if (isBootReturn && sessionStorage.getItem(sessionKey) === '1') {
+      return;
+    }
+    sessionStorage.setItem(sessionKey, '1');
+
+    const header = isFirstTime
+      ? '👤 Новый посетитель ввёл почту на сайте!'
+      : '🔄 Посетитель снова зашёл на сайт!';
+    const text = [
+      header,
+      '',
+      `📧 Почта: ${visitor.email}`,
+      `📱 Устройство: ${visitor.device || 'Веб'}`,
+      `🔢 Визитов с браузера: ${visitor.visitsCount || 1}`,
+      `🕒 Время: ${visitor.lastVisit || formatTime()}`,
+      `🌐 Сайт: ${window.location.origin}`
+    ].join('\n');
+
+    sendTelegramAlert(text);
+  }
+
+  async function notifyAdminTelegramBot(order) {
+    const text = `🔔 Новая заявка на сайте!\n\n${formatOrderBrief(order)}`;
+    await sendTelegramAlert(text);
   }
 
   const ORDER_PRESETS = [
@@ -2927,6 +2972,8 @@
       const s = getTgBotSettings();
       $('#tg-bot-token').value = s.token || '';
       $('#tg-chat-id').value = s.chatId || '';
+      const box = $('#tg-test-result');
+      box.className = 'firebase-test-result hidden';
       $('#tg-bot-modal').classList.remove('hidden');
     });
 
@@ -2934,13 +2981,101 @@
       $('#tg-bot-modal').classList.add('hidden');
     });
 
-    $('#tg-bot-form').addEventListener('submit', (e) => {
+    $('#find-tg-chat-id-btn').addEventListener('click', async () => {
+      const token = $('#tg-bot-token').value.trim();
+      const box = $('#tg-test-result');
+      const btn = $('#find-tg-chat-id-btn');
+
+      if (!token) {
+        box.textContent = '❌ Сначала вставьте Bot Token (от @BotFather).';
+        box.className = 'firebase-test-result err';
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = 'Ищу...';
+      box.className = 'firebase-test-result hidden';
+
+      try {
+        const res = await fetch(`https://api.telegram.org/bot${encodeURIComponent(token)}/getUpdates`);
+        const data = await res.json();
+        if (!res.ok || !data?.ok) {
+          throw new Error(data?.description || 'Неверный Bot Token');
+        }
+        const updates = Array.isArray(data.result) ? data.result : [];
+        let foundChat = null;
+        for (let i = updates.length - 1; i >= 0; i -= 1) {
+          const u = updates[i];
+          const chat = u?.message?.chat || u?.edited_message?.chat || u?.my_chat_member?.chat;
+          if (chat?.id) {
+            foundChat = chat;
+            break;
+          }
+        }
+
+        if (!foundChat) {
+          box.textContent = '⚠️ Бот ещё не получал сообщений. Откройте вашего бота в Telegram, нажмите /start (или напишите любое слово) и снова нажмите «🔍 Найти Chat ID».';
+          box.className = 'firebase-test-result err';
+          return;
+        }
+
+        $('#tg-chat-id').value = String(foundChat.id);
+        const who = foundChat.username ? `@${foundChat.username}` : (foundChat.first_name || 'ваш аккаунт');
+        box.textContent = `✅ Найден Chat ID: ${foundChat.id} (${who}). Нажмите «✈️ Проверить и включить»!`;
+        box.className = 'firebase-test-result ok';
+      } catch (err) {
+        box.textContent = `❌ Ошибка: ${err.message}`;
+        box.className = 'firebase-test-result err';
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '🔍 Найти Chat ID';
+      }
+    });
+
+    $('#clear-tg-bot-btn').addEventListener('click', () => {
+      localStorage.removeItem(STORAGE_KEYS.tgBotSettings);
+      $('#tg-bot-token').value = '';
+      $('#tg-chat-id').value = '';
+      $('#tg-test-result').className = 'firebase-test-result hidden';
+      showToast('Настройки Telegram-бота очищены.');
+    });
+
+    $('#tg-bot-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const token = $('#tg-bot-token').value.trim();
       const chatId = $('#tg-chat-id').value.trim();
+      const box = $('#tg-test-result');
+      const saveBtn = $('#save-tg-bot-btn');
+
+      if (!token || !chatId) {
+        box.textContent = '❌ Заполните и Bot Token, и Chat ID (или нажмите «🔍 Найти Chat ID»).';
+        box.className = 'firebase-test-result err';
+        return;
+      }
+
+      saveBtn.disabled = true;
+      saveBtn.textContent = 'Отправка теста...';
+      box.className = 'firebase-test-result hidden';
+
+      const testRes = await sendTelegramAlert(
+        `✅ Бот подключён к сайту!\nТеперь сюда будут приходить уведомления о каждом посетителе, который введёт почту, и о новых заявках.`,
+        { token, chatId }
+      );
+
+      saveBtn.disabled = false;
+      saveBtn.textContent = '✈️ Проверить и включить';
+
+      if (!testRes.ok) {
+        box.textContent = `❌ Telegram не принял сообщение: ${testRes.error || 'проверьте Token и Chat ID (не забудьте нажать /start у бота)'}`;
+        box.className = 'firebase-test-result err';
+        return;
+      }
+
       localStorage.setItem(STORAGE_KEYS.tgBotSettings, JSON.stringify({ token, chatId }));
-      $('#tg-bot-modal').classList.add('hidden');
-      showToast(token && chatId ? 'Авто-уведомления в Telegram включены!' : 'Настройки Telegram-бота сохранены.');
+      box.textContent = '✅ Тестовое сообщение отправлено в ваш Telegram! Настройки сохранены.';
+      box.className = 'firebase-test-result ok';
+      showToast('✅ Telegram-уведомления о входах и заявках включены!');
+      setTimeout(() => $('#tg-bot-modal').classList.add('hidden'), 1000);
     });
 
     // Вход и выход из админки по паролю
