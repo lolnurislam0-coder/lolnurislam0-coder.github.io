@@ -664,12 +664,30 @@
             </div>
           </div>
 
-          <!-- Вкладка 2: Посетители, их почта и вечный бан -->
+          <!-- Вкладка 2: Посетители, их почта и вечный бан / разбан -->
           <div id="admin-visitors-tab-panel" class="hidden">
             <form id="manual-ban-form" class="manual-ban-bar">
-              <input type="email" id="manual-ban-email" placeholder="Введите почту для вечного бана (user@mail.ru)" required />
+              <input type="email" id="manual-ban-email" placeholder="Введите почту (user@mail.ru) чтобы забанить или разбанить" required />
               <button type="submit" class="btn btn-danger btn-sm">🚫 Забанить навсегда</button>
+              <button type="button" class="btn btn-success btn-sm" id="manual-unban-btn">🔓 Разбанить по почте</button>
+              <button type="button" class="btn btn-outline btn-sm" id="unban-all-btn">🔓 Разбанить всех</button>
             </form>
+
+            <div class="admin-filters" id="visitor-filters" role="tablist">
+              <button type="button" class="vfilter-btn filter-btn active" data-vfilter="all">
+                👥 Все (<span id="vfilter-all-count">0</span>)
+              </button>
+              <button type="button" class="vfilter-btn filter-btn" data-vfilter="banned">
+                🚫 Забаненные (<span id="vfilter-banned-count">0</span>)
+              </button>
+              <button type="button" class="vfilter-btn filter-btn" data-vfilter="active">
+                🟢 Не забанены (<span id="vfilter-active-count">0</span>)
+              </button>
+              <button type="button" class="vfilter-btn filter-btn" data-vfilter="unbanned">
+                🔓 Разбаненные (<span id="vfilter-unbanned-count">0</span>)
+              </button>
+            </div>
+
             <div id="admin-visitors-list" class="admin-visitors-grid">
               <p class="empty-muted">Пока никто не вводил почту для входа.</p>
             </div>

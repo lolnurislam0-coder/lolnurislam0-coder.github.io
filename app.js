@@ -708,6 +708,7 @@
     const email = (rawEmail || '').trim().toLowerCase();
     if (!email) return;
 
+    const now = `${new Date().toLocaleDateString('ru-RU')} ${formatTime()}`;
     const banned = getBannedEmails();
     if (!banned.includes(email)) {
       banned.unshift(email);
@@ -715,18 +716,23 @@
     }
 
     const visitors = getVisitors();
-    if (!visitors.some((v) => v.email === email)) {
-      const now = `${new Date().toLocaleDateString('ru-RU')} ${formatTime()}`;
+    const existing = visitors.find((v) => v.email === email);
+    if (existing) {
+      existing.wasUnbanned = false;
+      existing.bannedAt = now;
+    } else {
       visitors.unshift({
         email,
         firstVisit: now,
         lastVisit: now,
         visitsCount: 0,
         ordersCount: 0,
-        device: 'Добавлен вручную'
+        device: 'Добавлен вручную',
+        wasUnbanned: false,
+        bannedAt: now
       });
-      saveVisitors(visitors);
     }
+    saveVisitors(visitors);
 
     if (getCurrentVisitorEmail() === email) {
       localStorage.setItem(STORAGE_KEYS.deviceBanEmail, email);
@@ -741,8 +747,20 @@
 
   function unbanEmail(rawEmail) {
     const email = (rawEmail || '').trim().toLowerCase();
+    if (!email) return;
+
+    const now = `${new Date().toLocaleDateString('ru-RU')} ${formatTime()}`;
+    const wasBanned = isEmailBanned(email);
     const banned = getBannedEmails().filter((e) => e !== email);
     saveBannedEmails(banned);
+
+    const visitors = getVisitors();
+    const existing = visitors.find((v) => v.email === email);
+    if (existing) {
+      existing.wasUnbanned = true;
+      existing.unbannedAt = now;
+      saveVisitors(visitors);
+    }
 
     if ((localStorage.getItem(STORAGE_KEYS.deviceBanEmail) || '').trim().toLowerCase() === email) {
       localStorage.removeItem(STORAGE_KEYS.deviceBanEmail);
@@ -752,7 +770,29 @@
     if (bc) {
       bc.postMessage({ type: 'ban_update', tabId, email });
     }
-    showToast(`🔓 Бан с ${email} снят.`);
+    showToast(wasBanned ? `🔓 Пользователь ${email} разбанен!` : `ℹ️ ${email} не был в бане.`);
+  }
+
+  function unbanAllEmails() {
+    const banned = getBannedEmails();
+    if (!banned.length) {
+      showToast('Забаненных пользователей сейчас нет.');
+      return;
+    }
+
+    const now = `${new Date().toLocaleDateString('ru-RU')} ${formatTime()}`;
+    const visitors = getVisitors().map((v) =>
+      banned.includes(v.email) ? { ...v, wasUnbanned: true, unbannedAt: now } : v
+    );
+    saveVisitors(visitors);
+    saveBannedEmails([]);
+    localStorage.removeItem(STORAGE_KEYS.deviceBanEmail);
+
+    renderAdminVisitors();
+    if (bc) {
+      bc.postMessage({ type: 'ban_update', tabId });
+    }
+    showToast(`🔓 Разбанены все пользователи (${banned.length}).`);
   }
 
   function initVisitorGate() {
@@ -1475,22 +1515,57 @@
     });
   }
 
+  let visitorFilter = 'all';
+
   function renderAdminVisitors() {
-    const visitors = getVisitors();
+    const rawVisitors = getVisitors();
     const banned = getBannedEmails();
-    $('#admin-tab-visitors-count').textContent = `${visitors.length} (${banned.length} бан)`;
+
+    // Объединяем список посетителей с теми, кто мог быть добавлен прямо в бан-лист
+    const visitors = [...rawVisitors];
+    banned.forEach((bEmail) => {
+      if (!visitors.some((v) => v.email === bEmail)) {
+        visitors.unshift({
+          email: bEmail,
+          firstVisit: '—',
+          lastVisit: '—',
+          visitsCount: 0,
+          ordersCount: 0,
+          device: 'Бан-лист'
+        });
+      }
+    });
+
+    const bannedCount = visitors.filter((v) => banned.includes(v.email)).length;
+    const activeCount = visitors.filter((v) => !banned.includes(v.email)).length;
+    const unbannedCount = visitors.filter((v) => !banned.includes(v.email) && v.wasUnbanned).length;
+
+    $('#admin-tab-visitors-count').textContent = `${visitors.length} (${bannedCount} бан)`;
+    $('#vfilter-all-count').textContent = String(visitors.length);
+    $('#vfilter-banned-count').textContent = String(bannedCount);
+    $('#vfilter-active-count').textContent = String(activeCount);
+    $('#vfilter-unbanned-count').textContent = String(unbannedCount);
 
     if (!isAdminViewActive()) return;
 
     const list = $('#admin-visitors-list');
-    if (!visitors.length) {
-      list.innerHTML = '<p class="empty-muted">Пока никто не вводил почту для входа.</p>';
+    const filtered = visitors.filter((v) => {
+      const isBanned = banned.includes(v.email);
+      if (visitorFilter === 'banned') return isBanned;
+      if (visitorFilter === 'active') return !isBanned;
+      if (visitorFilter === 'unbanned') return !isBanned && !!v.wasUnbanned;
+      return true;
+    });
+
+    if (!filtered.length) {
+      list.innerHTML = '<p class="empty-muted">В этой категории пользователей пока нет.</p>';
       return;
     }
 
     list.innerHTML = '';
-    visitors.forEach((v) => {
+    filtered.forEach((v) => {
       const isBanned = banned.includes(v.email);
+      const isUnbanned = !isBanned && !!v.wasUnbanned;
       const card = document.createElement('div');
       card.className = `visitor-card ${isBanned ? 'is-banned' : ''}`;
 
@@ -1502,15 +1577,28 @@
       emailEl.textContent = `📧 ${v.email}`;
 
       const statusEl = document.createElement('span');
-      statusEl.className = `status-pill ${isBanned ? 'status-new' : 'status-done'}`;
-      statusEl.textContent = isBanned ? '🚫 Забанен навсегда' : '🟢 Активен';
+      if (isBanned) {
+        statusEl.className = 'status-pill status-new';
+        statusEl.textContent = '🚫 Забанен навсегда';
+      } else if (isUnbanned) {
+        statusEl.className = 'status-pill status-work';
+        statusEl.textContent = '🔓 Разбанен';
+      } else {
+        statusEl.className = 'status-pill status-done';
+        statusEl.textContent = '🟢 Не забанен';
+      }
 
       head.appendChild(emailEl);
       head.appendChild(statusEl);
 
       const meta = document.createElement('div');
       meta.className = 'visitor-meta';
-      meta.textContent = `Первый вход: ${v.firstVisit} • Визитов: ${v.visitsCount || 1} • Заявок: ${v.ordersCount || 0} • ${v.device || 'Веб'}`;
+      const extraStatus = isBanned && v.bannedAt
+        ? ` • Бан: ${v.bannedAt}`
+        : isUnbanned && v.unbannedAt
+          ? ` • Разбанен: ${v.unbannedAt}`
+          : '';
+      meta.textContent = `Вход: ${v.firstVisit} • Визитов: ${v.visitsCount || 1} • Заявок: ${v.ordersCount || 0} • ${v.device || 'Веб'}${extraStatus}`;
 
       const actions = document.createElement('div');
       actions.className = 'visitor-actions';
@@ -2093,9 +2181,32 @@
       $('#manual-ban-email').value = '';
     });
 
-    $$('.filter-btn').forEach((btn) => {
+    $('#manual-unban-btn').addEventListener('click', () => {
+      const email = $('#manual-ban-email').value.trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        showToast('Введите почту, которую нужно разбанить.');
+        return;
+      }
+      unbanEmail(email);
+      $('#manual-ban-email').value = '';
+    });
+
+    $('#unban-all-btn').addEventListener('click', () => {
+      unbanAllEmails();
+    });
+
+    $$('.vfilter-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
-        $$('.filter-btn').forEach((b) => b.classList.remove('active'));
+        $$('.vfilter-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        visitorFilter = btn.dataset.vfilter;
+        renderAdminVisitors();
+      });
+    });
+
+    $$('#admin-orders-tab-panel .filter-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        $$('#admin-orders-tab-panel .filter-btn').forEach((b) => b.classList.remove('active'));
         btn.classList.add('active');
         adminFilter = btn.dataset.filter;
         renderAdminOrders();
